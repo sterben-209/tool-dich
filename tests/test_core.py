@@ -1,0 +1,64 @@
+import asyncio
+import os
+import unittest
+from pathlib import Path
+
+from app.engine.parser.txt_parser import detect_and_decode, split_into_chapters
+from app.engine.prompts.templates import build_system_prompt
+from app.engine.router.llm_router import KeyPool
+from app.engine.exporter.epub_exporter import export_novel_to_epub, export_novel_to_txt
+
+
+class TestToolDichCore(unittest.IsolatedAsyncioTestCase):
+
+    def test_txt_parser_chinese(self):
+        sample_raw = b"\xe7\xac\xac\x31\xe7\xab\xa0 \xe5\x88\x9d\xe5\x87\xba\xe8\x8c\x85\xe5\xba\x90\n\xe8\xbf\x99\xe6\x98\xaf\xe7\xac\xac\xe4\xb8\x80\xe6\xae\xb5\xe8\xaf\x9d\xe3\x80\x82\n\xe7\xac\xac\x32\xe7\xab\xa0 \xe5\xa4\xa7\xe6\x98\xbe\xe8\xba\xab\xe6\x89\x8b\n\xe8\xbf\x99\xe6\x98\xaf\xe7\xac\xac\xe4\xba\x8c\xe6\xae\xb5\xe8\xaf\x9d\xe3\x80\x82"
+        text, enc = detect_and_decode(sample_raw)
+        self.assertEqual(enc, "utf-8")
+        
+        chapters = split_into_chapters(text)
+        self.assertEqual(len(chapters), 2)
+        self.assertIn("第1章", chapters[0]["title"])
+        self.assertIn("第2章", chapters[1]["title"])
+
+    def test_key_pool_rotation(self):
+        pool = KeyPool("TestPool")
+        pool.set_keys(["key1", "key2", "key3"])
+        
+        async def run_rotation():
+            k1 = await pool.get_next_available_key()
+            k2 = await pool.get_next_available_key()
+            k3 = await pool.get_next_available_key()
+            k4 = await pool.get_next_available_key()
+            self.assertEqual(k1, "key1")
+            self.assertEqual(k2, "key2")
+            self.assertEqual(k3, "key3")
+            self.assertEqual(k4, "key1")
+
+        asyncio.run(run_rotation())
+
+    def test_prompt_genre_and_glossary(self):
+        glossary = [
+            {"original_term": "叶修", "translated_term": "Diệp Tu", "notes": "nam chính"}
+        ]
+        prompt = build_system_prompt("xianxia", "zh", glossary_items=glossary)
+        self.assertIn("TIÊN HIỆP", prompt)
+        self.assertIn("Diệp Tu", prompt)
+        self.assertIn("叶修", prompt)
+
+    def test_epub_and_txt_export(self):
+        sample_chapters = [
+            {"title": "Chương 1", "translated_title": "Chương 1: Mở Đầu", "translated_text": "Nội dung chương một."},
+            {"title": "Chương 2", "translated_title": "Chương 2: Tiến Bộ", "translated_text": "Nội dung chương hai."}
+        ]
+        epub_path = export_novel_to_epub("Test Novel", "Tac Gia A", sample_chapters)
+        self.assertTrue(os.path.exists(epub_path))
+        self.assertTrue(epub_path.suffix == ".epub")
+
+        txt_path = export_novel_to_txt("Test Novel", sample_chapters)
+        self.assertTrue(os.path.exists(txt_path))
+        self.assertTrue(txt_path.suffix == ".txt")
+
+
+if __name__ == "__main__":
+    unittest.main()

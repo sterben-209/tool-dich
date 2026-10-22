@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trình Đọc & Biên Tập Đối Chiếu - Tool Dịch</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    #glossary-popup-btn {
+      position: fixed;
+      bottom: 2rem;
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      z-index: 500;
+      box-shadow: 0 4px 20px rgba(56, 189, 248, 0.4);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="navbar">
+      <a href="/" class="brand">
+        📚 <span>Tool Dịch</span>
+      </a>
+      <ul class="nav-links">
+        <li><a href="/">Trang Chủ</a></li>
+        <li><a href="/reader" class="active">Trình Đọc</a></li>
+        <li><a href="/glossary">Từ Điển</a></li>
+        <li><a href="/settings">Cài Đặt & Keys</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main class="container" style="padding-top: 1rem;">
+    <!-- Control Toolbar -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.8rem;">
+      <div style="display: flex; align-items: center; gap: 0.8rem;">
+        <h2 id="reader-novel-title" style="font-size: 1.25rem;">Đang tải truyện...</h2>
+        <span id="chap-status-badge" class="badge">Chưa dịch</span>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+        <button onclick="prevChapter()" class="btn btn-secondary btn-sm">◀ Chương trước</button>
+        <select id="chapter-select" class="form-control" style="width: auto; max-width: 280px; font-size: 0.85rem; padding: 0.4rem 0.6rem;">
+          <!-- Options injected by JS -->
+        </select>
+        <button onclick="nextChapter()" class="btn btn-secondary btn-sm">Chương sau ▶</button>
+        
+        <button id="btn-translate-single" onclick="translateCurrentChapter()" class="btn btn-primary btn-sm">
+          ⚡ Dịch Chương Này
+        </button>
+        <button onclick="openBatchModal()" class="btn btn-secondary btn-sm" style="border: 1px solid var(--accent); color: var(--accent);">
+          🚀 Dịch Hàng Loạt
+        </button>
+        <button onclick="saveCurrentChapter()" class="btn btn-success btn-sm">
+          💾 Lưu Bản Dịch
+        </button>
+      </div>
+    </div>
+
+    <!-- Split-View Two Columns -->
+    <div class="split-container">
+      <!-- Left: Original Text -->
+      <div class="split-pane">
+        <div class="pane-header">
+          <span>📜 Văn Bản Gốc (Nguyên tác)</span>
+          <span style="font-size: 0.8rem; color: var(--text-muted);">Bôi đen từ bất kỳ để ghim Từ Điển</span>
+        </div>
+        <div class="pane-content" id="left-pane-content">
+          Đang tải nội dung...
+        </div>
+      </div>
+
+      <!-- Right: Translated Text (Editable) -->
+      <div class="split-pane">
+        <div class="pane-header">
+          <span>🇻🇳 Bản Dịch Tiếng Việt (Có thể chỉnh sửa)</span>
+          <input type="text" id="translated-title-input" placeholder="Tiêu đề chương dịch..." style="background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-main); padding: 0.2rem 0.6rem; border-radius: 6px; font-size: 0.85rem; width: 50%;">
+        </div>
+        <div class="pane-content" style="padding: 0;">
+          <textarea id="right-translated-text" placeholder="Bản dịch tiếng Việt sẽ hiển thị ở đây. Bạn có thể tự do gõ sửa tay trực tiếp..."></textarea>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Quick Glossary Floating Button -->
+  <button id="glossary-popup-btn" class="btn btn-primary">
+    ✨ Ghim Vào Từ Điển
+  </button>
+
+  <!-- Quick Glossary Modal -->
+  <div class="modal-overlay" id="quick-glossary-modal">
+    <div class="modal-content">
+      <h3 style="margin-bottom: 1rem;">Ghim Thuật Ngữ Vào Từ Điển</h3>
+      <div class="form-group">
+        <label>Từ Gốc</label>
+        <input type="text" id="quick-glossary-orig" class="form-control" readonly>
+      </div>
+      <div class="form-group">
+        <label>Nghĩa Tiếng Việt Chuẩn (Bắt buộc dịch theo từ này)</label>
+        <input type="text" id="quick-glossary-trans" class="form-control" placeholder="Ví dụ: Diệp Tu, Tru Tiên Kiếm">
+      </div>
+      <div class="form-group">
+        <label>Phân Loại</label>
+        <select id="quick-glossary-category" class="form-control">
+          <option value="character">Nhân vật</option>
+          <option value="location">Địa danh</option>
+          <option value="skill">Chiêu thức / Pháp bảo</option>
+          <option value="sect">Môn phái / Thế lực</option>
+          <option value="item">Vật phẩm</option>
+        </select>
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
+        <button onclick="document.getElementById('quick-glossary-modal').classList.remove('active')" class="btn btn-secondary">Hủy</button>
+        <button onclick="submitQuickGlossary()" class="btn btn-primary">Lưu Vào Từ Điển</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Batch Translate Modal -->
+  <div class="modal-overlay" id="batch-modal">
+    <div class="modal-content" style="max-width: 650px;">
+      <h3 style="margin-bottom: 0.5rem;">🚀 Dịch Hàng Loạt (Batch Translation)</h3>
+      <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1.2rem;">
+        Hệ thống tự động xoay tua danh sách API Keys, tự chuyển key khi gặp Rate Limit để không bao giờ bị dừng lại.
+      </p>
+
+      <div style="display: flex; gap: 1rem; margin-bottom: 1rem;">
+        <div class="form-group" style="flex: 1;">
+          <label>Từ Chương Số</label>
+          <input type="number" id="batch-start-chap" class="form-control" value="1" min="1">
+        </div>
+        <div class="form-group" style="flex: 1;">
+          <label>Đến Chương Số</label>
+          <input type="number" id="batch-end-chap" class="form-control" value="10" min="1">
+        </div>
+      </div>
+
+      <div class="progress-bar-bg" style="height: 8px; margin-bottom: 1rem;">
+        <div class="progress-bar-fill" id="batch-progress-fill" style="width: 0%;"></div>
+      </div>
+
+      <div id="batch-logs" style="background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.8rem; height: 180px; overflow-y: auto; font-family: monospace; font-size: 0.85rem; line-height: 1.5;">
+        <p style="color: var(--text-muted);">Sẵn sàng dịch hàng loạt...</p>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.2rem;">
+        <button onclick="closeBatchModal()" class="btn btn-secondary">Đóng</button>
+        <button onclick="startBatchTranslate()" class="btn btn-primary">Bắt Đầu Dịch Ngay</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

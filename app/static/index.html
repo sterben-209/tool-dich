@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tool Dịch - Hệ Thống Dịch Tiểu Thuyết Đa Ngôn Ngữ</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <header>
+    <div class="navbar">
+      <a href="/" class="brand">
+        📚 <span>Tool Dịch</span>
+      </a>
+      <ul class="nav-links">
+        <li><a href="/" class="active">Trang Chủ</a></li>
+        <li><a href="/reader">Trình Đọc</a></li>
+        <li><a href="/glossary">Từ Điển</a></li>
+        <li><a href="/settings">Cài Đặt & Keys</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero / Upload Section -->
+    <div class="card" style="margin-bottom: 2rem;">
+      <h2 style="font-size: 1.4rem; margin-bottom: 0.5rem;">📥 Nạp Tiểu Thuyết Mới</h2>
+      <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;">
+        Hỗ trợ định dạng file <b>TXT</b> (tự động nhận diện bảng mã GBK, Shift-JIS, UTF-8) hoặc <b>PDF</b>.
+      </p>
+
+      <form id="upload-form">
+        <div class="dropzone" id="dropzone">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+          </svg>
+          <p style="font-weight: 600; font-size: 1.05rem;">Kéo thả file truyện vào đây hoặc bấm để chọn</p>
+          <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.3rem;">Hỗ trợ .txt, .pdf (Dung lượng lên đến 100MB)</p>
+          <p id="selected-file-name" style="margin-top: 0.8rem; font-weight: 600; color: var(--accent);"></p>
+          <input type="file" id="file-input" name="file" accept=".txt,.pdf" style="display: none;">
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-top: 1.2rem;">
+          <div class="form-group">
+            <label>Tên Truyện (Tùy chọn, mặc định lấy tên file)</label>
+            <input type="text" name="title" class="form-control" placeholder="Ví dụ: Toàn Chức Cao Thủ">
+          </div>
+          <div class="form-group">
+            <label>Tác Giả</label>
+            <input type="text" name="author" class="form-control" placeholder="Ví dụ: Hồ Điệp Lam">
+          </div>
+          <div class="form-group">
+            <label>Ngôn Ngữ Gốc</label>
+            <select name="source_lang" class="form-control">
+              <option value="zh">🇨🇳 Tiếng Trung (Trung văn)</option>
+              <option value="ja">🇯🇵 Tiếng Nhật (Nhật văn)</option>
+              <option value="en">🇬🇧 Tiếng Anh (English)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Thể Loại Văn Phong</label>
+            <select name="genre" class="form-control">
+              <option value="xianxia">⚔️ Tiên Hiệp / Cổ Phong (Chuẩn Hán Việt)</option>
+              <option value="urban">🏙️ Đô Thị / Hiện Đại / Võng Du</option>
+              <option value="fantasy">🏰 Tây Phương Huyền Huyễn / Ma Pháp</option>
+              <option value="lightnovel">🌸 Light Novel / Thanh Xuân</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="text-align: right; margin-top: 1rem;">
+          <button type="submit" id="btn-submit-upload" class="btn btn-primary">
+            🚀 Nạp Truyện & Phân Tách Chương
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Novel Shelf / List Section -->
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+      <h2 style="font-size: 1.4rem;">📖 Tủ Sách Của Bạn</h2>
+      <button onclick="loadNovels()" class="btn btn-secondary btn-sm">🔄 Làm mới</button>
+    </div>
+
+    <div class="novel-grid" id="novels-grid">
+      <!-- Novel cards injected by JS -->
+    </div>
+  </main>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
