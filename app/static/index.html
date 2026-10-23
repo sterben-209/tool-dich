@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tool Dịch - Hệ Thống Dịch Tiểu Thuyết Đa Ngôn Ngữ</title>
+  <title>Tool Dịch - Trạm Dịch & Đọc Tiểu Thuyết Thông Minh</title>
   <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
   <header>
     <div class="navbar">
       <a href="/" class="brand">
-        📚 <span>Tool Dịch</span>
+        📚 <span class="brand-gradient">Tool Dịch</span>
       </a>
       <ul class="nav-links">
         <li><a href="/" class="active">Trang Chủ</a></li>
@@ -18,72 +18,128 @@
         <li><a href="/glossary">Từ Điển</a></li>
         <li><a href="/settings">Cài Đặt & Keys</a></li>
       </ul>
+      <a href="/settings" id="nav-key-status" class="key-status-pill" title="Xem tình trạng API Keys">
+        <span class="dot"></span>
+        <span id="nav-key-count">Đang kiểm tra keys...</span>
+      </a>
     </div>
   </header>
 
   <main class="container">
-    <!-- Hero / Upload Section -->
-    <div class="card" style="margin-bottom: 2rem;">
-      <h2 style="font-size: 1.4rem; margin-bottom: 0.5rem;">📥 Nạp Tiểu Thuyết Mới</h2>
-      <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;">
-        Hỗ trợ định dạng file <b>TXT</b> (tự động nhận diện bảng mã GBK, Shift-JIS, UTF-8) hoặc <b>PDF</b>.
-      </p>
+    <!-- Hero / Ingestion Section -->
+    <div class="card" style="margin-bottom: 2.2rem;">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.2rem; flex-wrap: wrap; gap: 0.8rem;">
+        <div>
+          <h2 style="font-size: 1.45rem; font-weight: 700; margin-bottom: 0.3rem;">📥 Nạp Tiểu Thuyết & Bóc Tách Chương Tự Động</h2>
+          <p style="color: var(--text-secondary); font-size: 0.92rem;">
+            Hỗ trợ file <b>TXT</b> (tự nhận diện GBK, Shift-JIS, UTF-8) và <b>PDF</b> (tự bóc tách 2 cột). AI tự động nhận diện danh sách chương.
+          </p>
+        </div>
+        <span class="badge badge-cyan">v1.0.0 Obsidian Edition</span>
+      </div>
 
       <form id="upload-form">
         <div class="dropzone" id="dropzone">
-          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
-          </svg>
-          <p style="font-weight: 600; font-size: 1.05rem;">Kéo thả file truyện vào đây hoặc bấm để chọn</p>
-          <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.3rem;">Hỗ trợ .txt, .pdf (Dung lượng lên đến 100MB)</p>
-          <p id="selected-file-name" style="margin-top: 0.8rem; font-weight: 600; color: var(--accent);"></p>
-          <input type="file" id="file-input" name="file" accept=".txt,.pdf" style="display: none;">
+          <div class="icon-container">
+            <svg width="32" height="32" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+            </svg>
+          </div>
+          <p style="font-weight: 600; font-size: 1.15rem; color: var(--text-primary);">Kéo thả file truyện vào đây hoặc click để chọn</p>
+          <p style="color: var(--text-secondary); font-size: 0.88rem; margin-top: 0.4rem;">Định dạng hỗ trợ: .txt, .pdf, .epub (Dung lượng lên đến 100MB)</p>
+          <p id="selected-file-name" style="margin-top: 0.9rem; font-weight: 600; color: var(--accent-cyan); font-size: 0.95rem;"></p>
+          <input type="file" id="file-input" name="file" accept=".txt,.pdf,.epub" style="display: none;">
         </div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-top: 1.2rem;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 1.5rem;">
           <div class="form-group">
-            <label>Tên Truyện (Tùy chọn, mặc định lấy tên file)</label>
-            <input type="text" name="title" class="form-control" placeholder="Ví dụ: Toàn Chức Cao Thủ">
+            <label>Tên Truyện (Tự động điền theo tên file nếu để trống)</label>
+            <input type="text" name="title" id="novel-title-input" class="form-control" placeholder="Ví dụ: Phàm Nhân Tu Tiên">
           </div>
           <div class="form-group">
             <label>Tác Giả</label>
-            <input type="text" name="author" class="form-control" placeholder="Ví dụ: Hồ Điệp Lam">
+            <input type="text" name="author" class="form-control" placeholder="Ví dụ: Vong Ngữ">
           </div>
           <div class="form-group">
-            <label>Ngôn Ngữ Gốc</label>
+            <label>Ngôn Ngữ Nguyên Tác</label>
             <select name="source_lang" class="form-control">
-              <option value="zh">🇨🇳 Tiếng Trung (Trung văn)</option>
-              <option value="ja">🇯🇵 Tiếng Nhật (Nhật văn)</option>
+              <option value="zh">🇨🇳 Tiếng Trung (Trung Văn)</option>
+              <option value="ja">🇯🇵 Tiếng Nhật (Nhật Văn)</option>
               <option value="en">🇬🇧 Tiếng Anh (English)</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Thể Loại Văn Phong</label>
-            <select name="genre" class="form-control">
-              <option value="xianxia">⚔️ Tiên Hiệp / Cổ Phong (Chuẩn Hán Việt)</option>
-              <option value="urban">🏙️ Đô Thị / Hiện Đại / Võng Du</option>
-              <option value="fantasy">🏰 Tây Phương Huyền Huyễn / Ma Pháp</option>
-              <option value="lightnovel">🌸 Light Novel / Thanh Xuân</option>
             </select>
           </div>
         </div>
 
-        <div style="text-align: right; margin-top: 1rem;">
-          <button type="submit" id="btn-submit-upload" class="btn btn-primary">
-            🚀 Nạp Truyện & Phân Tách Chương
+        <!-- Genre Selection Cards -->
+        <div class="form-group" style="margin-top: 0.5rem;">
+          <label>Thể Loại & Phong Cách Văn Phong</label>
+          <input type="hidden" name="genre" id="selected-genre-input" value="xianxia">
+          <div class="genre-grid">
+            <div class="genre-card active" onclick="selectGenreCard('xianxia', this)">
+              <span class="genre-icon">⚔️</span>
+              <div class="genre-info">
+                <h4>Tiên Hiệp / Cổ Phong</h4>
+                <p>Chuẩn Hán Việt, xưng hô Sư đồ, Huynh đệ</p>
+              </div>
+            </div>
+            <div class="genre-card" onclick="selectGenreCard('urban', this)">
+              <span class="genre-icon">🏙️</span>
+              <div class="genre-info">
+                <h4>Đô Thị / Hiện Đại</h4>
+                <p>Văn phong tự nhiên, Anh-Em, Tôi-Cậu</p>
+              </div>
+            </div>
+            <div class="genre-card" onclick="selectGenreCard('fantasy', this)">
+              <span class="genre-icon">🏰</span>
+              <div class="genre-info">
+                <h4>Tây Phương Huyền Huyễn</h4>
+                <p>Quý tộc, Lãnh chúa, Ma pháp, Kỵ sĩ</p>
+              </div>
+            </div>
+            <div class="genre-card" onclick="selectGenreCard('lightnovel', this)">
+              <span class="genre-icon">🌸</span>
+              <div class="genre-info">
+                <h4>Light Novel / Thanh Xuân</h4>
+                <p>Kính ngữ Nhật Bản (-san, -sama, -kun)</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; margin-top: 1.5rem;">
+          <button type="submit" id="btn-submit-upload" class="btn btn-primary" style="padding: 0.75rem 1.8rem; font-size: 0.95rem;">
+            🚀 Nạp Truyện & Phân Tách Chương Tự Động
           </button>
         </div>
       </form>
     </div>
 
-    <!-- Novel Shelf / List Section -->
-    <div style="display: flex; justify-content: space-between; align-items: center;">
-      <h2 style="font-size: 1.4rem;">📖 Tủ Sách Của Bạn</h2>
-      <button onclick="loadNovels()" class="btn btn-secondary btn-sm">🔄 Làm mới</button>
+    <!-- Novel Bookshelf Section -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 1rem;">
+      <div>
+        <h2 style="font-size: 1.45rem; font-weight: 700;">📖 Tủ Sách Của Bạn</h2>
+        <p style="color: var(--text-secondary); font-size: 0.88rem;">Quản lý và tiếp tục biên tập các bộ truyện đã nạp vào hệ thống</p>
+      </div>
+
+      <div style="display: flex; gap: 0.8rem; align-items: center; flex-wrap: wrap;">
+        <input type="text" id="shelf-search-input" oninput="filterNovelCards()" placeholder="🔍 Tìm tên truyện hoặc tác giả..." class="form-control" style="width: 250px; padding: 0.45rem 0.8rem; font-size: 0.85rem;">
+        <button onclick="loadNovels()" class="btn btn-secondary btn-sm">
+          🔄 Làm mới
+        </button>
+      </div>
+    </div>
+
+    <!-- Shelf Filter Pills -->
+    <div class="filter-pills">
+      <div class="filter-pill active" onclick="filterByGenre('all', this)">Tất cả</div>
+      <div class="filter-pill" onclick="filterByGenre('xianxia', this)">⚔️ Tiên Hiệp</div>
+      <div class="filter-pill" onclick="filterByGenre('urban', this)">🏙️ Đô Thị</div>
+      <div class="filter-pill" onclick="filterByGenre('fantasy', this)">🏰 Tây Phương</div>
+      <div class="filter-pill" onclick="filterByGenre('lightnovel', this)">🌸 Light Novel</div>
     </div>
 
     <div class="novel-grid" id="novels-grid">
-      <!-- Novel cards injected by JS -->
+      <!-- Injected by JavaScript -->
     </div>
   </main>
 

@@ -1,0 +1,434 @@
+import re
+from typing import List, Dict, Optional, Any
+from app.core.logger import logger
+from app.engine.cleaner.entity_annotator import annotate_text_sync
+
+# ==============================================================================
+# 1. BẢNG QUY CHUẨN TỪ MƯỢN HIỆN ĐẠI & BẪY DỊCH MÁY THÔ LỐ (SYSTEMIC LOANWORDS)
+# ==============================================================================
+LOANWORD_AND_IDIOM_RULES = [
+    # Compa (tránh bị dịch thành la bàn toán học hay thước xoay)
+    (r"\bkim\s+la\s+bàn\s+toán\s+học\b", "đầu kim compa"),
+    (r"\bla\s+bàn\s+toán\s+học\b", "cây compa"),
+    (r"\bthước\s+xoay\s+toán\s+học\b", "compa"),
+    (r"\bthước\s+xoay\b", "compa"),
+    (r"\bla\s+bàn\s+vẽ\b", "compa"),
+    (r"\bkim\s+la\s+bàn\b(?=.*(?:đâm|châm|chích|vẽ|bàn\s+học|cặp\s+sách|hộp\s+bút))", "đầu kim compa"),
+    (r"\b(cây|chiếc|dùng|lấy|cầm)\s+la\s+bàn\b(?=.*(?:vẽ|đâm|châm))", r"\1 compa"),
+
+    # Đồ dùng hàng ngày & từ mượn thông dụng
+    (r"\bghế\s+dài\s+sô\s*pha\b", "ghế sofa"),
+    (r"\bghế\s+bành\s+sô\s*pha\b", "ghế sofa"),
+    (r"\bdải\s+thắt\s+cổ\s+áo\b", "cà vạt"),
+    (r"\bdây\s+buộc\s+cổ\b(?=.*(?:áo|đồng\s+phục|thắt))", "cà vạt"),
+    (r"\bcái\s+ban\s+công\s+ngoài\s+trời\b", "ban công"),
+    (r"\bđiện\s+thoại\s+thông\s+minh\s+cầm\s+tay\b", "smartphone"),
+    (r"\bbức\s+ảnh\s+tự\s+chụp\b", "ảnh selfie"),
+]
+
+# ==============================================================================
+# 2. THÀNH NGỮ VĂN HỌC & DIỄN ĐẠT TỰ NHIÊN (SYSTEMIC IDIOMS)
+# ==============================================================================
+SYSTEMIC_IDIOM_RULES = [
+    # 'thoughts are like an open book' -> lộ rõ mồn một trên mặt
+    (r"Suy\s+nghĩ\s+của\s+([^\.,\n]+)\s+giống\s+như\s+một\s+cuốn\s+sách\s+mở", r"Suy nghĩ của \1 lộ rõ mồn một trên mặt"),
+    (r"suy\s+nghĩ\s+của\s+([^\.,\n]+)\s+như\s+một\s+cuốn\s+sách\s+mở", r"suy nghĩ của \1 lộ rõ mồn một trên mặt"),
+    (r"\bnhư\s+một\s+cuốn\s+sách\s+mở\b", "lộ rõ mồn một trên mặt"),
+    (r"\bgiống\s+như\s+một\s+cuốn\s+sách\s+mở\b", "lộ rõ mồn một trên mặt"),
+
+    # 'have a good relationship with' -> thân thiết với
+    (r"\bcó\s+quan\s+hệ\s+tốt\s+với\b", "thân thiết với"),
+
+    # 'her business was with ... rather than me' -> chuyện cô ấy cần là với ... chứ không phải tôi
+    (r"\bcông\s+việc\s+của\s+([A-Za-zÀ-Ỹà-ỹ\s]+)\s+là\s+với\s+([A-Za-zÀ-Ỹà-ỹ\s\-]+)\s+chứ\s+không\s+phải\s+tôi\b", r"người \1 muốn tìm là \2 chứ không phải tôi"),
+    (r"\bcông\s+việc\s+của\s+([A-Za-zÀ-Ỹà-ỹ\s]+)\s+là\s+với\s+([A-Za-zÀ-Ỹà-ỹ\s\-]+)\b", r"người \1 cần gặp là \2"),
+
+    # 'throw me a bone' -> chừa cho tôi chút cơ hội / giúp tôi một tay
+    (r"\bném\s+cho\s+tôi\s+một\s+cục\s+xương\b", "chừa cho tôi chút cơ hội"),
+    (r"\bném\s+(?:cho\s+ai\s+đó|người\s+khác)\s+một\s+cục\s+xương\b", "chừa cho chút cơ hội"),
+
+    # 'spelling trouble' -> báo hiệu rắc rối / đồng nghĩa với rắc rối
+    (r"\bđánh\s+vần\s+rắc\s+rối\b", "báo hiệu rắc rối"),
+    (r"\bđánh\s+vần\s+thảm\s+họa\b", "báo hiệu thảm họa"),
+
+    # 'draw a blank' -> đầu óc trống rỗng / chẳng nghĩ ra được gì
+    (r"\bvẽ\s+một\s+khoảng\s+trống\b", "đầu óc hoàn toàn trống rỗng"),
+
+    # 'on the same page' -> có cùng suy nghĩ / đồng quan điểm
+    (r"\bở\s+trên\s+cùng\s+một\s+trang\b", "có cùng suy nghĩ"),
+
+    # 'give someone the cold shoulder' -> ngó lơ / tỏ ra lạnh nhạt
+    (r"\bcho\s+[^\.,\n]+\s+bờ\s+vai\s+lạnh\b", "tỏ ra lạnh nhạt"),
+
+    # 'throw me her contact info' -> chia sẻ cho tôi thông tin liên lạc
+    (r"\bném\s+cho\s+tôi\s+(thông\s+tin[^\n\.,]+)", r"chia sẻ cho tôi \1"),
+    (r"\bném\s+cho\s+tôi\s+một\s+(cái\s+nhìn|ánh\s+mắt)\b", r"liếc nhìn tôi bằng ánh mắt"),
+
+    # 'couldn't help but feel / wonder' -> không khỏi cảm thấy / tự hỏi
+    (r"\bkhông\s+thể\s+không\s+cảm\s+thấy\b", "không khỏi cảm thấy"),
+    (r"\bkhông\s+thể\s+không\s+tự\s+hỏi\b", "không khỏi tự hỏi"),
+    (r"\bkhông\s+thể\s+không\s+nghĩ\b", "không khỏi nghĩ"),
+
+    # 'made a spectacle of himself' -> làm trò cười cho cả lớp / tự biến mình thành tâm điểm
+    (r"\btạo\s+ra\s+một\s+cảnh\s+tượng\s+của\s+chính\s+mình\b", "làm trò cười cho cả lớp"),
+    (r"\btự\s+biến\s+mình\s+thành\s+một\s+cảnh\s+tượng\b", "tự biến mình thành tâm điểm chú ý"),
+
+    # 'leave me alone' -> để mặc tôi một mình / bỏ lại tôi một mình
+    (r"\bđể\s+tôi\s+ở\s+lại\s+một\s+mình\b", "để mặc tôi một mình"),
+    (r"\bđể\s+tôi\s+một\s+mình\b", "để mặc tôi một mình"),
+    (r"\bở\s+lại\s+một\s+mình\s+với\s+cánh\s+tay\s+dang\s+rộng\b", "đứng trơ trọi một mình với cánh tay giơ lơ lửng"),
+
+    # 'at the end of the day' -> xét cho cùng
+    (r"\bvào\s+cuối\s+ngày,\s*chúng\s+ta\b", "xét cho cùng, chúng ta"),
+
+    # Phrasing chương 2 & 3 tự nhiên hóa
+    (r"\bgây\s+ấn\s+tượng\s+với\s+chính\s+mình\b", "tạo ấn tượng mạnh mẽ"),
+    (r"\bđón\s+nhận\s+nỗi\s+đau\s+của\s+tôi\s+bằng\s+tiếng\s+cười\s+chế\s+nhạo\b", "đáp lại sự cay đắng của tôi bằng một tràng cười chế nhạo"),
+    (r"\btại\s+sao\s+những\s+cô\s+gái\s+đó\s+phải\s+nhận\s+lời\s+đề\s+nghị\s+của\s+anh\b", "tại sao những cô gái đó lại đồng ý với cậu ấy"),
+    (r"\bnhận\s+lời\s+đề\s+nghị\s+của\s+anh\b(?=.*(?:Hirata|bạn\s+cùng\s+lớp))", "đồng ý đi cùng cậu ấy"),
+    (r"\bmắt\s+anh\s+ấy\s+chạm\s+mắt\s+tôi\b", "ánh mắt cậu ấy chạm phải ánh mắt tôi"),
+    (r"\bAnh\s+ấy\s+hiểu\s+lời\s+kêu\s+gọi\s+của\s+tôi\b", "Cậu ấy đã hiểu được tín hiệu của tôi"),
+    (r"\bngả\s+mũ\s+chào\s+(?:anh|cậu)\s+ấy\b", "phải thầm khâm phục cậu ấy"),
+    (r"\bỜ\.\s*Horikita\s+đã\s+quá\s+quên\s+mất\b", "Horikita quả nhiên đã quên bẵng mất"),
+    (r"\bđồ\s+dùng\s+từ\s+cửa\s+hàng\s+tiện\s+lợi\b", "đồ ăn từ cửa hàng tiện lợi"),
+    (r"\bmột\s+người\s+đàn\s+ông\s+trẻ\s+tuổi\b", "một chàng trai trẻ"),
+    (r"\bnhững\s+người\s+đàn\s+ông\s+trẻ\s+tuổi\b", "những chàng trai trẻ"),
+]
+
+# ==============================================================================
+# 3. BẢNG TINH CHỈNH TỪ ĐA NGHĨA THEO NGỮ CẢNH (POLYSEMY)
+# ==============================================================================
+POLYSEMY_RULES = [
+    # Bẫy dịch trùng lặp 'position and status' -> 'vị thế và địa vị'
+    (r"\bđịa\s+vị,\s*địa\s+vị\b", "vị thế và địa vị"),
+    (r"\bđịa\s+vị\s+và\s+địa\s+vị\b", "vị thế và địa vị"),
+    (r"\bkhác\s+biệt\s+về\s+địa\s+vị,\s*địa\s+vị\b", "khác biệt về vị thế và địa vị"),
+
+    # 'position' trong học đường / tổ chức / xếp hạng
+    (r"\bđịa\s+vị\s+của\s+lớp\s+([A-D\d]+)\b", r"thứ hạng của lớp \1"),
+    (r"\bđịa\s+vị\s+lớp\s+([A-D\d]+)\b", r"thứ hạng lớp \1"),
+    (r"\bđịa\s+vị\s+của\s+Lớp\s+([A-D\d]+)\b", r"thứ hạng của Lớp \1"),
+    (r"\bđịa\s+vị\s+trong\s+cuộc\s+tranh\s+luận\b", "lập trường trong cuộc tranh luận"),
+    (r"\bở\s+địa\s+vị\s+của\s+tôi\b", "ở vị trí của tôi"),
+    (r"\bở\s+địa\s+vị\s+của\s+cậu\b", "ở vị trí của cậu"),
+    (r"\bở\s+địa\s+vị\s+của\s+bạn\b", "ở vị trí của bạn"),
+
+    # 'status'
+    (r"\bđịa\s+vị\s+học\s+sinh\b", "thân phận học sinh"),
+    (r"\bđịa\s+vị\s+điểm\s+số\b", "tình trạng điểm số"),
+    (r"\bbảng\s+địa\s+vị\b", "bảng trạng thái"),
+    (r"\bđịa\s+vị\s+sức\s+khỏe\b", "tình trạng sức khỏe"),
+
+    # 'point' trong hệ thống điểm số
+    (r"\bquan\s+điểm\s+cá\s+nhân\s+được\s+cấp\b", "điểm cá nhân được cấp"),
+    (r"\bchỉ\s+điểm\s+hàng\s+tháng\b", "điểm hàng tháng"),
+]
+
+# ==============================================================================
+# 4. KHO DANH TÁC VĂN HỌC & ĐIỂN TÍCH LỊCH SỬ KÈM CHÚ THÍCH TỰ ĐỘNG
+# ==============================================================================
+CLASSIC_LITERARY_WORKS = [
+    {
+        "patterns": [
+            r"\bGakumon\s+no\s+Su(?:su)?me\b",
+            r"\bAn\s+Encouragement\s+of\s+Learning\b",
+            r"\btác\s+phẩm\s+Khuyến\s+[Hh]ọc\b"
+        ],
+        "title": "Khuyến Học",
+        "annotation": "Tác phẩm kinh điển 'Khuyến Học' (Gakumon no Susume - 1872) của Fukuzawa Yukichi, nhà tư tưởng khai sáng vĩ đại của Nhật Bản thời Minh Trị. Tác phẩm mở đầu bằng tư tưởng bình đẳng nổi tiếng: 'Trời không tạo ra người đứng trên người, cũng không tạo ra người đứng dưới người.'"
+    },
+    {
+        "patterns": [
+            r"\bThe\s+Art\s+of\s+War\b",
+            r"\bSun\s+Tzu'?s?\s+Art\s+of\s+War\b",
+            r"\bBinh\s+[Pp]háp\s+Tôn\s+Tử\b"
+        ],
+        "title": "Binh Pháp Tôn Tử",
+        "annotation": "Kiệt tác quân sự kinh điển thời Xuân Thu của Tôn Vũ, gồm 13 thiên triết lý sâu sắc về chiến lược, tâm lý và thế cục binh gia."
+    },
+    {
+        "patterns": [
+            r"\bCrime\s+and\s+Punishment\b",
+            r"\bTội\s+[Áá]c\s+và\s+Trừng\s+[Pp]hạt\b"
+        ],
+        "title": "Tội Ác và Trừng Phạt",
+        "annotation": "Đại kiệt tác văn học hiện thực tâm lý của Fyodor Dostoevsky (1866), khám phá sâu sắc về đạo đức, sự cắn rứt lương tâm và con đường cứu rỗi linh hồn."
+    },
+    {
+        "patterns": [
+            r"\bNo\s+Longer\s+Human\b",
+            r"\bThất\s+[Ll]ạc\s+Cõi\s+[Nn]gười\b"
+        ],
+        "title": "Thất Lạc Cõi Người",
+        "annotation": "Tác phẩm bán tự truyện nổi tiếng của Dazai Osamu (1948), khắc họa nỗi cô độc, sự lạc lõng và hoang mang hiện sinh của con người trước xã hội."
+    },
+    {
+        "patterns": [
+            r"\bThe\s+Metamorphosis\b",
+            r"\bHóa\s+[Tt]hân\s+của\s+Kafka\b"
+        ],
+        "title": "Hóa Thân",
+        "annotation": "Truyện vừa kinh điển của Franz Kafka (1915), kể về Gregor Samsa một sáng thức dậy thấy mình biến thành một con bọ khổng lồ, ẩn dụ cho sự tha hóa và cô độc tột cùng."
+    },
+    {
+        "patterns": [
+            r"\bDemian\b"
+        ],
+        "title": "Demian: Tuổi Trẻ Băn Khoăn",
+        "annotation": "Tiểu thuyết tâm lý triết học của Hermann Hesse (1919), hành trình khám phá bản ngã, sự giao tranh giữa thiện - ác và ánh sáng nội tâm của tuổi trẻ."
+    }
+]
+
+# ==============================================================================
+# 5. DANH SÁCH NHÂN VẬT NỮ ĐỂ SỬA ĐẠI TỪ GIỚI TÍNH
+# ==============================================================================
+FEMALE_IDENTIFIERS = [
+    "Horikita", "Suzune", "Kushida", "Kikyou", "Sakayanagi", "Arisu",
+    "Karuizawa", "Kei", "Ichinose", "Honami", "Ibuki", "Mio",
+    "Chabashira", "Sae", "Hasebe", "Haruka", "Satou", "Maya",
+    "Sakura", "Airi", "Shinohara", "Satsuki", "Matsushita", "Chiaki",
+    "Kamuro", "Masumi", "Hiyori", "Shiina", "Asahina", "Nazuna",
+    "Kiryuuin", "Fuuka", "Nanase", "Tsubasa", "Amasawa", "Ichika"
+]
+
+
+def refiner_clean_loanwords_and_polysemy(text: str) -> str:
+    """Sửa lỗi từ mượn và từ đa nghĩa cứng nhắc"""
+    for pattern, replacement in LOANWORD_AND_IDIOM_RULES:
+        text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
+
+    for pattern, replacement in SYSTEMIC_IDIOM_RULES:
+        text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
+
+    for pattern, replacement in POLYSEMY_RULES:
+        text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
+
+    return text
+
+
+def refiner_fix_japanese_suffixes(text: str) -> str:
+    """
+    Chuẩn hóa danh xưng tiếng Nhật bị dính chữ toàn diện.
+    Ví dụ: Horikitasan -> Horikita-san, Ayanokoujikun -> Ayanokouji-kun
+    """
+    pattern = r'\b([A-ZÀ-Ỹa-zà-ỹ]{2,})(san|kun|chan|sama|sensei|senpai)\b'
+    def replace_suffix(m):
+        name = m.group(1)
+        suf = m.group(2)
+        # Bỏ qua các từ tiếng Anh bình thường trùng đuôi
+        if name.lower() in ["human", "organ"]:
+            return m.group(0)
+        return f"{name}-{suf}"
+
+    text = re.sub(pattern, replace_suffix, text)
+    # Sửa khoảng trắng lỗi 'Horikita - san' -> 'Horikita-san'
+    text = re.sub(r'\b([A-ZÀ-Ỹa-zà-ỹ]{2,})\s*-\s*(san|kun|chan|sama|sensei|senpai)\b', r'\1-\2', text)
+    return text
+
+
+def refiner_inject_annotations(text: str) -> str:
+    """Nhận diện tác phẩm kinh điển và tự động đính kèm chú thích dịch giả chuẩn văn học"""
+    for item in CLASSIC_LITERARY_WORKS:
+        title = item["title"]
+        annotation = item["annotation"]
+        note_str = f"*{title}* [Chú thích: {annotation}]"
+        
+        for pattern in item["patterns"]:
+            if f"[Chú thích:" in text and title in text:
+                continue
+            if re.search(pattern, text, flags=re.IGNORECASE):
+                text = re.sub(pattern, note_str, text, count=1, flags=re.IGNORECASE)
+                break
+
+    return text
+
+
+def refiner_fix_dialogue_pronoun_gender(
+    text: str,
+    female_names: Optional[List[str]] = None,
+    pronoun_pair: Optional[str] = None
+) -> str:
+    """
+    Sửa lỗi đại từ giới tính máy dịch ('you' bị dịch thành 'anh' khi nói với nhân vật nữ).
+    Ví dụ: 'lần anh đâm tôi' -> 'lần cậu đâm tôi'
+           'anh có chịu trách nhiệm' -> 'cậu có chịu trách nhiệm'
+           'bởi vì trước đây anh đã từng đâm tôi' -> 'bởi vì trước đây cậu đã từng đâm tôi'
+    Tự động mở rộng danh sách nhân vật nữ động từ Story Bible của bộ truyện.
+    """
+    target_females = set(FEMALE_IDENTIFIERS)
+    if female_names:
+        for fn in female_names:
+            if fn and len(fn.strip()) > 1:
+                target_females.add(fn.strip())
+
+    text = re.sub(r'bởi\s+vì\s+trước\s+đây\s+anh\s+đã\s+từng\b', 'bởi vì trước đây cậu đã từng', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bAnh\s+đâm\s+tôi\b', 'Cậu đâm tôi', text)
+    text = re.sub(r'\banh\s+đâm\s+tôi\b', 'cậu đâm tôi', text)
+    text = re.sub(r'lần\s+anh\s+đâm\s+tôi\b', 'lần cậu đâm tôi', text, flags=re.IGNORECASE)
+    text = re.sub(r'khi\s+anh\s+đâm\s+tôi\b', 'khi cậu đâm tôi', text, flags=re.IGNORECASE)
+    text = re.sub(r'vết\s+sẹo\s+mà\s+anh\s+đã\s+để\s+lại\b', 'vết sẹo mà cậu đã để lại', text, flags=re.IGNORECASE)
+    text = re.sub(r'Anh\s+có\s+chịu\s+trách\s+nhiệm\b', 'Cậu có chịu trách nhiệm', text)
+    text = re.sub(r'anh\s+có\s+chịu\s+trách\s+nhiệm\b', 'cậu có chịu trách nhiệm', text)
+
+    for fname in target_females:
+        text = re.sub(rf'\banh\s+{re.escape(fname)}\b', rf'cậu {fname}', text, flags=re.IGNORECASE)
+        text = re.sub(rf'\bAnh\s+{re.escape(fname)}\b', rf'Cậu {fname}', text)
+
+    return text
+
+
+def refiner_harmonize_dialogue_pronouns(text: str, pronoun_pair: Optional[str] = "tôi - cậu") -> str:
+    """
+    Đồng bộ hóa đại từ nhân xưng trong hội thoại bạn bè cùng trang lứa.
+    Chuyển đại từ 'bạn' cứng nhắc của máy dịch sang 'cậu' tự nhiên trong đối thoại.
+    Bảo vệ nguyên vẹn các cụm danh từ mang nghĩa 'friend' như: kết bạn, người bạn, làm bạn, bạn bè...
+    """
+    noun_placeholders = [
+        (r'\bkết\s+bạn\b', '___KET_BAN___'),
+        (r'\bngười\s+bạn\b', '___NGUOI_BAN___'),
+        (r'\bnhững\s+người\s+bạn\b', '___NHUNG_NGUOI_BAN___'),
+        (r'\blàm\s+bạn\b', '___LAM_BAN___'),
+        (r'\btình\s+bạn\b', '___TINH_BAN___'),
+        (r'\bbạn\s+bè\b', '___BAN_BE___'),
+        (r'\bbạn\s+học\b', '___BAN_HOC___'),
+        (r'\bbạn\s+thân\b(?!\s+thiết)', '___BAN_THAN___'),
+        (r'\bbạn\s+cùng\s+lớp\b', '___BAN_CUNG_LOP___'),
+        (r'\bbạn\s+gái\b', '___BAN_GAI___'),
+        (r'\bbạn\s+trai\b', '___BAN_TRAI___'),
+        (r'\bbạn\s+cũ\b', '___BAN_CU___'),
+        (r'\bkết\s+thân\s+bạn\b', '___KET_THAN_BAN___')
+    ]
+
+    def convert_pronouns(d: str) -> str:
+        # Bảo vệ các cụm danh từ
+        for pattern, ph in noun_placeholders:
+            d = re.sub(pattern, ph, d, flags=re.IGNORECASE)
+
+        # Chuyển đổi đại từ xưng hô bạn -> cậu
+        d = re.sub(r'\bhai\s+bạn\b', 'hai cậu', d, flags=re.IGNORECASE)
+        d = re.sub(r'\bcác\s+bạn\b', 'các cậu', d, flags=re.IGNORECASE)
+        d = re.sub(r'\bvới\s+bạn\b', 'với cậu', d, flags=re.IGNORECASE)
+        d = re.sub(r'\bcho\s+bạn\b', 'cho cậu', d, flags=re.IGNORECASE)
+        d = re.sub(r'\bcủa\s+bạn\b', 'của cậu', d, flags=re.IGNORECASE)
+        d = re.sub(r'\bhỏi\s+bạn\b', 'hỏi cậu', d, flags=re.IGNORECASE)
+        d = re.sub(r'\bgặp\s+bạn\b', 'gặp cậu', d, flags=re.IGNORECASE)
+        d = re.sub(r'\bgiúp\s+bạn\b', 'giúp cậu', d, flags=re.IGNORECASE)
+        d = re.sub(r'\bchờ\s+bạn\b', 'chờ cậu', d, flags=re.IGNORECASE)
+        d = re.sub(r'\bbảo\s+bạn\b', 'bảo cậu', d, flags=re.IGNORECASE)
+        d = re.sub(r'\bnhờ\s+bạn\b', 'nhờ cậu', d, flags=re.IGNORECASE)
+        d = re.sub(r'\bnhìn\s+bạn\b', 'nhìn cậu', d, flags=re.IGNORECASE)
+        d = re.sub(r'\bnghe\s+bạn\b', 'nghe cậu', d, flags=re.IGNORECASE)
+        d = re.sub(r'\bgặp\s+lại\s+bạn\b', 'gặp lại cậu', d, flags=re.IGNORECASE)
+        d = re.sub(r'\bthân\s+thiết\s+với\s+bạn\b', 'thân thiết với cậu', d, flags=re.IGNORECASE)
+        d = re.sub(r'\bBạn\b', 'Cậu', d)
+        d = re.sub(r'\bbạn\b', 'cậu', d)
+
+        # Khôi phục các cụm danh từ
+        for orig, ph in [
+            ('kết bạn', '___KET_BAN___'),
+            ('người bạn', '___NGUOI_BAN___'),
+            ('những người bạn', '___NHUNG_NGUOI_BAN___'),
+            ('làm bạn', '___LAM_BAN___'),
+            ('tình bạn', '___TINH_BAN___'),
+            ('bạn bè', '___BAN_BE___'),
+            ('bạn học', '___BAN_HOC___'),
+            ('bạn thân', '___BAN_THAN___'),
+            ('bạn cùng lớp', '___BAN_CUNG_LOP___'),
+            ('bạn gái', '___BAN_GAI___'),
+            ('bạn trai', '___BAN_TRAI___'),
+            ('bạn cũ', '___BAN_CU___'),
+            ('kết thân bạn', '___KET_THAN_BAN___')
+        ]:
+            d = d.replace(ph, orig)
+        return d
+
+    # 1. Quét tất cả các đoạn thoại trong ngoặc kép
+    text = re.sub(r'[“\"][^”\"\n]+[”\"]', lambda m: convert_pronouns(m.group(0)), text)
+
+    # 2. Xử lý các câu thoại bị mất ngoặc kép mở trước lời dẫn thoại
+    text = re.sub(r'([A-Za-zÀ-Ỹà-ỹ\s]+[,\.][”"’\']\s+[A-ZÀ-Ỹa-zà-ỹ\s\-]+ (?:nói|hỏi|đáp|tiếp tục|lên tiếng))', lambda m: convert_pronouns(m.group(0)), text)
+
+    # 3. Đại từ xưng hô trong lời tự sự hướng về bạn bè
+    text = re.sub(r'\b(tôi|mình)\s+sẽ\s+([^\.,\n]{1,30})\s+cùng\s+bạn\b', r'\1 sẽ \2 cùng cậu', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bngười\s+bạn\s+cùng\s+lớp\b', 'người bạn cùng lớp', text, flags=re.IGNORECASE)
+
+    return text
+
+
+def refiner_merge_orphan_dialogue_tags(text: str) -> str:
+    """
+    Ghép các lời dẫn thoại bị tách dòng đơn côi vào câu thoại liền trước.
+    Ví dụ:
+        Suy nghĩ của cậu lộ rõ mồn một trên mặt,”
+        Horikita nói.
+    ->  Suy nghĩ của cậu lộ rõ mồn một trên mặt,” Horikita nói.
+    """
+    paras = text.split("\n\n")
+    merged = []
+    i = 0
+    tag_pattern = re.compile(
+        r'^[A-ZÀ-Ỹa-zà-ỹ\s\-]+ (?:nói|hỏi|đáp|tiếp tục|lên tiếng|thì thầm|bình luận|cười|chêm vào|nhận xét|trả lời)[\.,]?',
+        re.IGNORECASE
+    )
+
+    while i < len(paras):
+        curr = paras[i].strip()
+        if i + 1 < len(paras):
+            nxt = paras[i + 1].strip()
+            # Nếu dòng hiện tại kết thúc bằng dấu phẩy trong ngoặc kép và dòng sau là tag thoại ngắn
+            if re.search(r'[,，][”"’\']\s*$', curr) and tag_pattern.match(nxt) and len(nxt) < 80:
+                merged.append(f"{curr} {nxt}")
+                i += 2
+                continue
+        merged.append(curr)
+        i += 1
+
+    return "\n\n".join(merged)
+
+
+def post_edit_translation(
+    text: str,
+    glossary_items: Optional[List[Dict[str, str]]] = None,
+    novel_characters: Optional[List[Dict[str, Any]]] = None,
+    pronoun_pair: Optional[str] = "tôi - cậu"
+) -> str:
+    """
+    Hàm tổng điều phối Hậu Kỳ Văn Phong Toàn Hệ Thống.
+    Được gọi tự động sau mỗi lượt dịch của bất kỳ engine nào (Google, DeepL, Pollinations, Gemini).
+    """
+    if not text:
+        return ""
+
+    # Trích xuất danh sách nhân vật nữ động từ Story Bible nếu có
+    female_names = []
+    if novel_characters:
+        female_names = [c["name"] for c in novel_characters if c.get("gender") == "female"]
+
+    # 1. Sửa danh xưng dính chữ tiếng Nhật (Horikitasan -> Horikita-san)
+    text = refiner_fix_japanese_suffixes(text)
+
+    # 2. Sửa từ mượn, thành ngữ và từ đa nghĩa
+    text = refiner_clean_loanwords_and_polysemy(text)
+
+    # 3. Sửa lỗi đại từ nhân xưng giới tính trong đối thoại dựa theo Story Bible
+    text = refiner_fix_dialogue_pronoun_gender(text, female_names=female_names, pronoun_pair=pronoun_pair)
+
+    # 4. Đồng bộ hóa đại từ trong hội thoại (cậu vs bạn)
+    text = refiner_harmonize_dialogue_pronouns(text, pronoun_pair=pronoun_pair)
+
+    # 5. Ghép các lời dẫn thoại bị rớt dòng
+    text = refiner_merge_orphan_dialogue_tags(text)
+
+    # 6. Nhận diện tác phẩm kinh điển & gắn chú thích dịch giả qua Entity Annotator
+    text = annotate_text_sync(text)
+
+    # 7. Bắt buộc áp dụng Từ Điển (Glossary Enforcement) nếu có
+    if glossary_items:
+        for item in glossary_items:
+            orig = item.get("original_term", "")
+            trans = item.get("translated_term", "")
+            if orig and trans and orig.lower() in text.lower():
+                pattern = re.compile(re.escape(orig), re.IGNORECASE)
+                text = pattern.sub(trans, text)
+
+    return text

@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from app.engine.parser.txt_parser import detect_and_decode, split_into_chapters
+from app.engine.parser.epub_parser import parse_epub_file
 from app.engine.prompts.templates import build_system_prompt
 from app.engine.router.llm_router import KeyPool
 from app.engine.exporter.epub_exporter import export_novel_to_epub, export_novel_to_txt
@@ -58,6 +59,34 @@ class TestToolDichCore(unittest.IsolatedAsyncioTestCase):
         txt_path = export_novel_to_txt("Test Novel", sample_chapters)
         self.assertTrue(os.path.exists(txt_path))
         self.assertTrue(txt_path.suffix == ".txt")
+
+    def test_epub_parser(self):
+        epub_file = Path("/home/agnis/tool-dich/cote_1.epub")
+        if epub_file.exists():
+            chapters, meta = parse_epub_file(epub_file)
+            self.assertGreater(len(chapters), 5)
+            self.assertIn("content", chapters[0])
+            self.assertIn("title", chapters[0])
+
+    def test_entity_annotator(self):
+        from app.engine.cleaner.entity_annotator import annotate_text_sync
+        sample = "Trong tác phẩm kinh điển Gakumon no Susume, tác giả đã viết về sự bình đẳng."
+        annotated = annotate_text_sync(sample)
+        self.assertIn("Khuyến Học", annotated)
+        self.assertIn("Fukuzawa Yukichi", annotated)
+        self.assertIn("Chú thích:", annotated)
+
+    def test_post_editor_dynamic_story_bible(self):
+        from app.engine.cleaner.post_editor import post_edit_translation
+        sample = 'Horikita trừng mắt: "Anh đâm tôi bằng thước xoay toán học, bạn có biết là đau lắm không?"'
+        chars = [{"name": "Horikita", "gender": "female"}]
+        refined = post_edit_translation(sample, novel_characters=chars, pronoun_pair="tôi - cậu")
+        self.assertIn("compa", refined)
+        self.assertNotIn("thước xoay", refined)
+        self.assertIn("Cậu đâm tôi", refined)
+        self.assertNotIn("Anh đâm tôi", refined)
+        self.assertIn("cậu có biết", refined)
+        self.assertNotIn("bạn có biết", refined)
 
 
 if __name__ == "__main__":

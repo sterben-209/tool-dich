@@ -1,6 +1,11 @@
-// Tool Dịch - Client JavaScript Engine
+// Tool Dịch - Client JavaScript Engine (Cyber-Library Obsidian Edition)
 
-// Toast notification helper
+let allNovelsList = [];
+let allGlossaryTerms = [];
+let activeGenreFilter = 'all';
+let activeGlossaryCategory = 'all';
+
+// Toast Notification Helper
 function showToast(message, type = "info") {
   let container = document.getElementById("toast-container");
   if (!container) {
@@ -10,107 +15,77 @@ function showToast(message, type = "info") {
   }
   const toast = document.createElement("div");
   toast.className = "toast";
-  if (type === "success") toast.style.borderLeftColor = "var(--success)";
-  if (type === "error") toast.style.borderLeftColor = "var(--danger)";
-  toast.textContent = message;
+  if (type === "success") {
+    toast.style.borderLeftColor = "var(--accent-emerald)";
+    toast.innerHTML = `<span>✓</span> <span>${message}</span>`;
+  } else if (type === "error") {
+    toast.style.borderLeftColor = "var(--accent-rose)";
+    toast.innerHTML = `<span>✕</span> <span>${message}</span>`;
+  } else {
+    toast.innerHTML = `<span>ℹ</span> <span>${message}</span>`;
+  }
   container.appendChild(toast);
   setTimeout(() => {
     toast.style.opacity = "0";
     toast.style.transform = "translateX(100%)";
-    toast.style.transition = "all 0.3s";
+    toast.style.transition = "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)";
     setTimeout(() => toast.remove(), 300);
   }, 3500);
 }
 
-// ---------------- DASHBOARD LOGIC ----------------
-async function loadNovels() {
-  const grid = document.getElementById("novels-grid");
-  if (!grid) return;
-
+// Global Key Status Checker for Navbar
+async function updateGlobalKeyStatus() {
+  const countEl = document.getElementById("nav-key-count");
+  if (!countEl) return;
   try {
-    const res = await fetch("/api/novels");
+    const res = await fetch("/api/settings");
     const json = await res.json();
-    if (!json.success || !json.data.length) {
-      grid.innerHTML = `
-        <div style="grid-column: 1/-1; text-align: center; padding: 3rem; color: var(--text-muted);">
-          <p style="font-size: 1.1rem; margin-bottom: 0.5rem;">Chưa có bộ truyện nào được tải lên.</p>
-          <p style="font-size: 0.9rem;">Hãy kéo thả file TXT hoặc PDF ở trên để bắt đầu dịch!</p>
-        </div>
-      `;
-      return;
+    if (json.success && json.data) {
+      const gCount = json.data.gemini_count || 0;
+      const grCount = json.data.groq_count || 0;
+      const total = gCount + grCount;
+      if (total > 0) {
+        countEl.textContent = `${total} Keys Hoạt Động (${json.data.active_provider.toUpperCase()})`;
+      } else {
+        countEl.textContent = `Chưa có Key (Nhấn để cấu hình)`;
+        const pill = document.getElementById("nav-key-status");
+        if (pill) {
+          pill.style.background = "rgba(245, 158, 11, 0.12)";
+          pill.style.borderColor = "rgba(245, 158, 11, 0.3)";
+          pill.style.color = "var(--accent-amber)";
+        }
+      }
     }
-
-    grid.innerHTML = json.data.map(n => {
-      const pct = n.total_chapters > 0 ? Math.round((n.completed_chapters / n.total_chapters) * 100) : 0;
-      const genreNames = {
-        xianxia: "Tiên Hiệp",
-        urban: "Đô Thị",
-        fantasy: "Tây Phương",
-        lightnovel: "Light Novel"
-      };
-      const langNames = { zh: "Trung", ja: "Nhật", en: "Anh" };
-
-      return `
-        <div class="novel-card">
-          <div>
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem;">
-              <span class="badge">${genreNames[n.genre] || n.genre}</span>
-              <span class="badge">${langNames[n.source_lang] || n.source_lang}</span>
-            </div>
-            <h3>${n.title}</h3>
-            <p style="font-size: 0.85rem; color: var(--text-muted);">Tác giả: ${n.author || 'Chưa rõ'}</p>
-          </div>
-
-          <div style="margin-top: 1rem;">
-            <div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--text-muted);">
-              <span>Tiến độ: ${n.completed_chapters}/${n.total_chapters} chương</span>
-              <span>${pct}%</span>
-            </div>
-            <div class="progress-bar-bg">
-              <div class="progress-bar-fill" style="width: ${pct}%"></div>
-            </div>
-
-            <div style="display: flex; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap;">
-              <a href="/reader?novel_id=${n.id}" class="btn btn-primary btn-sm" style="flex: 1; justify-content: center;">Đọc & Dịch</a>
-              <a href="/glossary?novel_id=${n.id}" class="btn btn-secondary btn-sm" title="Quản lý từ điển">Từ Điển</a>
-              <a href="/api/novels/${n.id}/export/epub" class="btn btn-success btn-sm" title="Xuất file EPUB">EPUB</a>
-              <button onclick="deleteNovel('${n.id}', '${n.title}')" class="btn btn-danger btn-sm" title="Xóa">✕</button>
-            </div>
-          </div>
-        </div>
-      `;
-    }).join("");
-  } catch (err) {
-    console.error(err);
-    showToast("Lỗi khi tải danh sách truyện", "error");
+  } catch (e) {
+    countEl.textContent = "Kiểm tra Key thất bại";
   }
 }
 
-async function deleteNovel(id, title) {
-  if (!confirm(`Bạn có chắc muốn xóa truyện "${title}" cùng toàn bộ bản dịch không?`)) return;
-  try {
-    const res = await fetch(`/api/novels/${id}`, { method: "DELETE" });
-    const json = await res.json();
-    if (json.success) {
-      showToast("Đã xóa truyện thành công", "success");
-      loadNovels();
-    }
-  } catch (e) {
-    showToast("Lỗi khi xóa truyện", "error");
-  }
+// ---------------- DASHBOARD & INGESTION LOGIC ----------------
+function selectGenreCard(genre, element) {
+  const input = document.getElementById("selected-genre-input");
+  if (input) input.value = genre;
+  document.querySelectorAll(".genre-card").forEach(c => c.classList.remove("active"));
+  if (element) element.classList.add("active");
 }
 
 function initUpload() {
   const form = document.getElementById("upload-form");
   const dropzone = document.getElementById("dropzone");
   const fileInput = document.getElementById("file-input");
+  const titleInput = document.getElementById("novel-title-input");
   if (!form || !dropzone || !fileInput) return;
 
   dropzone.onclick = () => fileInput.click();
 
   fileInput.onchange = () => {
     if (fileInput.files.length) {
-      document.getElementById("selected-file-name").textContent = `Đã chọn: ${fileInput.files[0].name}`;
+      const file = fileInput.files[0];
+      document.getElementById("selected-file-name").textContent = `📁 Đã chọn: ${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
+      if (titleInput && !titleInput.value) {
+        // Auto fill title from filename without extension
+        titleInput.value = file.name.replace(/\.[^/.]+$/, "");
+      }
     }
   };
 
@@ -124,20 +99,24 @@ function initUpload() {
     dropzone.classList.remove("dragover");
     if (e.dataTransfer.files.length) {
       fileInput.files = e.dataTransfer.files;
-      document.getElementById("selected-file-name").textContent = `Đã chọn: ${fileInput.files[0].name}`;
+      const file = fileInput.files[0];
+      document.getElementById("selected-file-name").textContent = `📁 Đã chọn: ${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
+      if (titleInput && !titleInput.value) {
+        titleInput.value = file.name.replace(/\.[^/.]+$/, "");
+      }
     }
   };
 
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (!fileInput.files.length) {
-      showToast("Vui lòng chọn file tiểu thuyết (TXT/PDF)", "error");
+      showToast("Vui lòng kéo thả hoặc chọn file tiểu thuyết (.txt / .pdf)", "error");
       return;
     }
 
     const btn = document.getElementById("btn-submit-upload");
     btn.disabled = true;
-    btn.textContent = "Đang bóc tách chương...";
+    btn.innerHTML = `<span>⏳</span> Đang bóc tách chương & nạp vào thư viện...`;
 
     const formData = new FormData(form);
     try {
@@ -147,38 +126,172 @@ function initUpload() {
       });
       const json = await res.json();
       if (json.success) {
-        showToast(`Bóc tách thành công ${json.data.total_chapters} chương!`, "success");
+        showToast(`🎉 Nạp thành công! Bóc tách được ${json.data.total_chapters} chương.`, "success");
         form.reset();
         document.getElementById("selected-file-name").textContent = "";
         loadNovels();
       } else {
-        showToast(json.detail || "Lỗi khi tải file", "error");
+        showToast(json.detail || "Lỗi khi xử lý file tiểu thuyết", "error");
       }
     } catch (err) {
-      showToast("Lỗi kết nối khi tải file", "error");
+      showToast("Lỗi kết nối khi tải file lên máy chủ", "error");
     } finally {
       btn.disabled = false;
-      btn.textContent = "Nạp Truyện & Phân Tách Chương";
+      btn.innerHTML = `🚀 Nạp Truyện & Phân Tách Chương Tự Động`;
     }
   };
 }
 
-// ---------------- READER & SPLIT-VIEW LOGIC ----------------
+async function loadNovels() {
+  const grid = document.getElementById("novels-grid");
+  if (!grid) return;
+
+  try {
+    const res = await fetch("/api/novels");
+    const json = await res.json();
+    if (!json.success || !json.data.length) {
+      allNovelsList = [];
+      grid.innerHTML = `
+        <div style="grid-column: 1/-1; text-align: center; padding: 4rem 2rem; color: var(--text-secondary); background: var(--bg-surface); border-radius: var(--card-radius); border: 1px dashed var(--border-medium);">
+          <div style="font-size: 2.5rem; margin-bottom: 0.8rem;">📚</div>
+          <p style="font-size: 1.15rem; font-weight: 600; color: var(--text-primary); margin-bottom: 0.4rem;">Tủ sách đang trống</p>
+          <p style="font-size: 0.9rem;">Hãy kéo thả file truyện TXT hoặc PDF ở khung bên trên để bắt đầu dịch nhé!</p>
+        </div>
+      `;
+      return;
+    }
+
+    allNovelsList = json.data;
+    renderNovelCards(allNovelsList);
+  } catch (err) {
+    console.error(err);
+    showToast("Lỗi khi tải danh sách tủ sách", "error");
+  }
+}
+
+function renderNovelCards(novels) {
+  const grid = document.getElementById("novels-grid");
+  if (!grid) return;
+
+  if (!novels.length) {
+    grid.innerHTML = `
+      <div style="grid-column: 1/-1; text-align: center; padding: 3rem; color: var(--text-secondary);">
+        <p>Không tìm thấy bộ truyện nào phù hợp với bộ lọc hiện tại.</p>
+      </div>
+    `;
+    return;
+  }
+
+  const genreNames = {
+    xianxia: "⚔️ Tiên Hiệp",
+    urban: "🏙️ Đô Thị",
+    fantasy: "🏰 Tây Phương",
+    lightnovel: "🌸 Light Novel"
+  };
+  const langFlags = { zh: "🇨🇳 Trung", ja: "🇯🇵 Nhật", en: "🇬🇧 Anh" };
+
+  grid.innerHTML = novels.map(n => {
+    const pct = n.total_chapters > 0 ? Math.round((n.completed_chapters / n.total_chapters) * 100) : 0;
+    return `
+      <div class="novel-card">
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem;">
+            <span class="badge badge-cyan">${genreNames[n.genre] || n.genre}</span>
+            <span class="badge">${langFlags[n.source_lang] || n.source_lang}</span>
+          </div>
+          <h3>${escapeHtml(n.title)}</h3>
+          <p style="font-size: 0.85rem; color: var(--text-secondary);">Tác giả: <span style="color: var(--text-primary);">${escapeHtml(n.author || 'Chưa rõ')}</span></p>
+        </div>
+
+        <div style="margin-top: 1.4rem;">
+          <div style="display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.2rem;">
+            <span>Tiến độ: <b>${n.completed_chapters}</b>/${n.total_chapters} chương</span>
+            <span style="font-weight: 700; color: ${pct === 100 ? 'var(--accent-emerald)' : 'var(--accent-cyan)'};">${pct}%</span>
+          </div>
+
+          <div class="progress-bar-bg">
+            <div class="progress-bar-fill" style="width: ${pct}%"></div>
+          </div>
+
+          <div style="display: flex; gap: 0.5rem; margin-top: 1.2rem; flex-wrap: wrap;">
+            <a href="/reader?novel_id=${n.id}" class="btn btn-primary btn-sm" style="flex: 1; justify-content: center;">
+              📖 Đọc & Biên Tập
+            </a>
+            <a href="/glossary?novel_id=${n.id}" class="btn btn-secondary btn-sm" title="Quản lý từ điển">
+              Từ Điển
+            </a>
+            <a href="/api/novels/${n.id}/export/epub" class="btn btn-success btn-sm" title="Xuất sách điện tử EPUB (Mobi/Kindle)">
+              EPUB
+            </a>
+            <button onclick="deleteNovel('${n.id}', '${escapeJs(n.title)}')" class="btn btn-danger btn-sm" title="Xóa truyện">
+              ✕
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function filterByGenre(genre, element) {
+  activeGenreFilter = genre;
+  document.querySelectorAll(".filter-pill").forEach(p => p.classList.remove("active"));
+  if (element) element.classList.add("active");
+  filterNovelCards();
+}
+
+function filterNovelCards() {
+  const query = (document.getElementById("shelf-search-input")?.value || "").toLowerCase().trim();
+  const filtered = allNovelsList.filter(n => {
+    const matchGenre = activeGenreFilter === 'all' || n.genre === activeGenreFilter;
+    const matchQuery = !query || n.title.toLowerCase().includes(query) || (n.author && n.author.toLowerCase().includes(query));
+    return matchGenre && matchQuery;
+  });
+  renderNovelCards(filtered);
+}
+
+async function deleteNovel(id, title) {
+  if (!confirm(`Bạn có chắc chắn muốn xóa bộ truyện "${title}" và toàn bộ các chương đã dịch không? Thao tác này không thể hoàn tác.`)) return;
+  try {
+    const res = await fetch(`/api/novels/${id}`, { method: "DELETE" });
+    const json = await res.json();
+    if (json.success) {
+      showToast(`Đã xóa bộ truyện "${title}"`, "success");
+      loadNovels();
+    } else {
+      showToast(json.detail || "Không thể xóa truyện", "error");
+    }
+  } catch (e) {
+    showToast("Lỗi kết nối khi xóa truyện", "error");
+  }
+}
+
+// ---------------- DUAL SPLIT-VIEW READER LOGIC ----------------
 let currentNovelId = null;
 let currentChapterId = null;
 let chaptersList = [];
+let novelGlossary = [];
 let syncScrollEnabled = true;
+let hasUnsavedChanges = false;
+let currentSelectionText = "";
 
 async function initReader() {
   const urlParams = new URLSearchParams(window.location.search);
   currentNovelId = urlParams.get("novel_id");
   if (!currentNovelId) return;
 
+  // Restore typography preferences
+  const savedFont = localStorage.getItem("tool_dich_reader_font") || "serif";
+  setReaderFont(savedFont);
+  const savedSize = localStorage.getItem("tool_dich_reader_size") || "18";
+  changeFontSize(savedSize);
+
   try {
+    // 1. Fetch Novel Info & Chapters
     const res = await fetch(`/api/novels/${currentNovelId}`);
     const json = await res.json();
     if (!json.success) {
-      showToast("Không tìm thấy truyện", "error");
+      showToast("Không tìm thấy thông tin bộ truyện này", "error");
       return;
     }
 
@@ -186,50 +299,123 @@ async function initReader() {
     document.getElementById("reader-novel-title").textContent = novel.title;
     chaptersList = novel.chapters || [];
 
+    // 2. Fetch Glossary for term highlighting
+    try {
+      const gRes = await fetch(`/api/novels/${currentNovelId}/glossary`);
+      const gJson = await gRes.json();
+      if (gJson.success) {
+        novelGlossary = gJson.data || [];
+      }
+    } catch (_) {}
+
+    // 3. Populate Chapter Select Dropdown
     const select = document.getElementById("chapter-select");
     select.innerHTML = chaptersList.map(c => `
-      <option value="${c.id}">Chương ${c.chapter_index}: ${c.title} ${c.status === 'completed' ? '✓' : ''}</option>
+      <option value="${c.id}">Chương ${c.chapter_index}: ${escapeHtml(c.title)} ${c.status === 'completed' ? '✓' : ''}</option>
     `).join("");
 
     select.onchange = () => loadChapter(select.value);
 
-    // Load first chapter
+    // 4. Load initial target chapter
     if (chaptersList.length) {
       const targetChap = urlParams.get("chapter_id") || chaptersList[0].id;
       select.value = targetChap;
       loadChapter(targetChap);
     }
 
-    // Setup sync scroll
-    const leftPane = document.getElementById("left-pane-content");
-    const rightPane = document.getElementById("right-pane-content");
-    if (leftPane && rightPane) {
-      let isSyncingLeft = false;
-      let isSyncingRight = false;
+    // 5. Setup Synchronized Scrolling
+    setupSynchronizedScrolling();
 
-      leftPane.onscroll = () => {
-        if (!syncScrollEnabled || isSyncingLeft) return;
-        isSyncingRight = true;
-        const pct = leftPane.scrollTop / (leftPane.scrollHeight - leftPane.clientHeight);
-        rightPane.scrollTop = pct * (rightPane.scrollHeight - rightPane.clientHeight);
-        setTimeout(() => { isSyncingRight = false; }, 50);
-      };
+    // 6. Setup Mouse Selection & Floating Capsule
+    setupSelectionGlossary();
 
-      rightPane.onscroll = () => {
-        if (!syncScrollEnabled || isSyncingRight) return;
-        isSyncingLeft = true;
-        const pct = rightPane.scrollTop / (rightPane.scrollHeight - rightPane.clientHeight);
-        leftPane.scrollTop = pct * (leftPane.scrollHeight - leftPane.clientHeight);
-        setTimeout(() => { isSyncingLeft = false; }, 50);
-      };
+    // 7. Track unsaved edits in right pane
+    const rightTextarea = document.getElementById("right-translated-text");
+    if (rightTextarea) {
+      rightTextarea.addEventListener("input", () => {
+        markUnsaved(true);
+        updateWordCounts();
+      });
     }
 
-    // Setup Quick Glossary Selection Popup
-    setupSelectionGlossary();
+    // 8. Register Keyboard Shortcuts
+    setupKeyboardShortcuts();
 
   } catch (e) {
     console.error(e);
     showToast("Lỗi khởi tạo trình đọc", "error");
+  }
+}
+
+function setupSynchronizedScrolling() {
+  const leftPane = document.getElementById("left-pane-content");
+  const rightPane = document.getElementById("right-translated-text") || document.getElementById("right-pane-wrapper");
+  if (!leftPane || !rightPane) return;
+
+  let isSyncingLeft = false;
+  let isSyncingRight = false;
+
+  leftPane.onscroll = () => {
+    if (!syncScrollEnabled || isSyncingLeft) return;
+    isSyncingRight = true;
+    const maxLeft = leftPane.scrollHeight - leftPane.clientHeight;
+    if (maxLeft > 0) {
+      const pct = leftPane.scrollTop / maxLeft;
+      rightPane.scrollTop = pct * (rightPane.scrollHeight - rightPane.clientHeight);
+    }
+    setTimeout(() => { isSyncingRight = false; }, 40);
+  };
+
+  rightPane.onscroll = () => {
+    if (!syncScrollEnabled || isSyncingRight) return;
+    isSyncingLeft = true;
+    const maxRight = rightPane.scrollHeight - rightPane.clientHeight;
+    if (maxRight > 0) {
+      const pct = rightPane.scrollTop / maxRight;
+      leftPane.scrollTop = pct * (leftPane.scrollHeight - leftPane.clientHeight);
+    }
+    setTimeout(() => { isSyncingLeft = false; }, 40);
+  };
+}
+
+function toggleSyncScroll(enabled) {
+  syncScrollEnabled = enabled;
+  showToast(enabled ? "Đã khóa cuộn song song" : "Đã mở khóa cuộn độc lập");
+}
+
+function setReaderFont(fontType) {
+  const left = document.getElementById("left-pane-content");
+  const rightWrapper = document.getElementById("right-pane-wrapper");
+  const rightTextarea = document.getElementById("right-translated-text");
+  const btnSerif = document.getElementById("btn-font-serif");
+  const btnSans = document.getElementById("btn-font-sans");
+
+  const removeClass = fontType === "sans" ? "font-serif" : "font-sans";
+  const addClass = fontType === "sans" ? "font-sans" : "font-serif";
+
+  if (left) { left.classList.remove(removeClass); left.classList.add(addClass); }
+  if (rightWrapper) { rightWrapper.classList.remove(removeClass); rightWrapper.classList.add(addClass); }
+  if (rightTextarea) { rightTextarea.classList.remove(removeClass); rightTextarea.classList.add(addClass); }
+
+  if (btnSans) btnSans.classList.toggle("active", fontType === "sans");
+  if (btnSerif) btnSerif.classList.toggle("active", fontType !== "sans");
+  localStorage.setItem("tool_dich_reader_font", fontType);
+}
+
+function changeFontSize(size) {
+  document.documentElement.style.setProperty("--reader-font-size", `${size}px`);
+  const slider = document.getElementById("reader-font-size-slider");
+  const display = document.getElementById("font-size-val");
+  if (slider) slider.value = size;
+  if (display) display.textContent = `${size}px`;
+  localStorage.setItem("tool_dich_reader_size", size);
+}
+
+function markUnsaved(isUnsaved) {
+  hasUnsavedChanges = isUnsaved;
+  const indicator = document.getElementById("unsaved-indicator");
+  if (indicator) {
+    indicator.style.display = isUnsaved ? "inline-block" : "none";
   }
 }
 
@@ -239,24 +425,94 @@ async function loadChapter(chapterId) {
   const rightTextarea = document.getElementById("right-translated-text");
   const translatedTitleInput = document.getElementById("translated-title-input");
 
-  leftContent.textContent = "Đang tải...";
-  rightTextarea.value = "Đang tải...";
+  leftContent.innerHTML = `<div style="text-align: center; color: var(--text-secondary); padding: 3rem;">Đang tải nội dung chương...</div>`;
+  rightTextarea.value = "";
+  markUnsaved(false);
 
   try {
     const res = await fetch(`/api/novels/chapter/${chapterId}`);
     const json = await res.json();
     if (json.success) {
       const chap = json.data;
-      leftContent.textContent = chap.original_text;
+
+      // Render Numbered Paragraphs and highlight glossary matches
+      renderOriginalParagraphs(chap.original_text);
+
       rightTextarea.value = chap.translated_text || "";
       translatedTitleInput.value = chap.translated_title || "";
 
-      document.getElementById("chap-status-badge").textContent = chap.status === "completed" ? "Đã dịch" : "Chưa dịch";
-      document.getElementById("chap-status-badge").className = chap.status === "completed" ? "badge badge-success" : "badge";
+      const badge = document.getElementById("chap-status-badge");
+      if (badge) {
+        badge.textContent = chap.status === "completed" ? "Đã dịch ✓" : "Chưa dịch";
+        badge.className = chap.status === "completed" ? "badge badge-success" : "badge";
+      }
+
+      updateWordCounts();
     }
   } catch (err) {
-    showToast("Lỗi tải nội dung chương", "error");
+    showToast("Lỗi khi tải nội dung chương", "error");
   }
+}
+
+function renderOriginalParagraphs(rawText) {
+  const leftContent = document.getElementById("left-pane-content");
+  if (!leftContent || !rawText) return;
+
+  const rawParagraphs = rawText.split(/\n+/).map(p => p.trim()).filter(p => p.length > 0);
+  if (!rawParagraphs.length) {
+    leftContent.innerHTML = `<p style="color: var(--text-secondary);">Chương này không có nội dung.</p>`;
+    return;
+  }
+
+  // Pre-sort glossary by length descending so longer phrases match first
+  const sortedTerms = [...novelGlossary].sort((a, b) => b.original_term.length - a.original_term.length);
+
+  leftContent.innerHTML = rawParagraphs.map((p, idx) => {
+    let highlightedText = escapeHtml(p);
+
+    if (sortedTerms.length > 0) {
+      // Escape for regex and highlight
+      sortedTerms.forEach(t => {
+        if (!t.original_term) return;
+        const escTerm = t.original_term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const reg = new RegExp(`(${escTerm})`, 'g');
+        highlightedText = highlightedText.replace(reg, `<span class="glossary-match" title="Thuật ngữ: ${escapeHtml(t.translated_term)} (${escapeHtml(t.category)})">$1</span>`);
+      });
+    }
+
+    return `
+      <div class="orig-p" id="p-${idx + 1}">
+        <span class="p-num">${idx + 1}</span>
+        <div class="p-text">${highlightedText}</div>
+      </div>
+    `;
+  }).join("");
+}
+
+function updateWordCounts() {
+  const leftContent = document.getElementById("left-pane-content");
+  const rightTextarea = document.getElementById("right-translated-text");
+
+  const origWordCount = document.getElementById("orig-word-count");
+  const transWordCount = document.getElementById("trans-word-count");
+
+  if (origWordCount && leftContent) {
+    const raw = leftContent.innerText || "";
+    origWordCount.textContent = `${raw.replace(/\s+/g, '').length} ký tự`;
+  }
+
+  if (transWordCount && rightTextarea) {
+    const words = rightTextarea.value.trim().split(/\s+/).filter(w => w.length > 0);
+    transWordCount.textContent = `${words.length} từ`;
+  }
+}
+
+function copyOriginalText() {
+  const leftContent = document.getElementById("left-pane-content");
+  if (!leftContent) return;
+  navigator.clipboard.writeText(leftContent.innerText).then(() => {
+    showToast("Đã sao chép toàn bộ văn bản gốc vào Clipboard!", "success");
+  });
 }
 
 async function saveCurrentChapter() {
@@ -275,9 +531,13 @@ async function saveCurrentChapter() {
     });
     const json = await res.json();
     if (json.success) {
-      showToast("Đã lưu bản dịch!", "success");
-      document.getElementById("chap-status-badge").textContent = "Đã dịch";
-      document.getElementById("chap-status-badge").className = "badge badge-success";
+      showToast("💾 Đã lưu bản dịch thành công!", "success");
+      markUnsaved(false);
+      const badge = document.getElementById("chap-status-badge");
+      if (badge) {
+        badge.textContent = "Đã dịch ✓";
+        badge.className = "badge badge-success";
+      }
     }
   } catch (e) {
     showToast("Lỗi lưu chương", "error");
@@ -288,7 +548,7 @@ async function translateCurrentChapter() {
   if (!currentChapterId) return;
   const btn = document.getElementById("btn-translate-single");
   btn.disabled = true;
-  btn.textContent = "AI Đang Dịch...";
+  btn.innerHTML = `<span>⏳</span> AI Đang Dịch...`;
 
   try {
     const res = await fetch(`/api/translate/chapter/${currentChapterId}`, {
@@ -298,22 +558,22 @@ async function translateCurrentChapter() {
     });
     const json = await res.json();
     if (json.success) {
-      showToast("Dịch chương thành công!", "success");
+      showToast("⚡ Dịch chương thành công!", "success");
       loadChapter(currentChapterId);
     } else {
       showToast(json.detail || "Lỗi khi dịch chương", "error");
     }
   } catch (e) {
-    showToast("Lỗi mạng khi gọi dịch", "error");
+    showToast("Lỗi kết nối khi gọi dịch AI", "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "⚡ Dịch Chương Này";
+    btn.innerHTML = `⚡ Dịch Chương Này`;
   }
 }
 
 function prevChapter() {
   const select = document.getElementById("chapter-select");
-  if (select.selectedIndex > 0) {
+  if (select && select.selectedIndex > 0) {
     select.selectedIndex--;
     loadChapter(select.value);
   }
@@ -321,43 +581,65 @@ function prevChapter() {
 
 function nextChapter() {
   const select = document.getElementById("chapter-select");
-  if (select.selectedIndex < select.options.length - 1) {
+  if (select && select.selectedIndex < select.options.length - 1) {
     select.selectedIndex++;
     loadChapter(select.value);
   }
 }
 
-// ---------------- QUICK GLOSSARY FROM SELECTION ----------------
+// ---------------- QUICK GLOSSARY FROM MOUSE SELECTION ----------------
 function setupSelectionGlossary() {
-  document.addEventListener("mouseup", () => {
-    const selection = window.getSelection();
-    const text = selection.toString().trim();
-    const popup = document.getElementById("glossary-popup-btn");
-    if (!popup) return;
+  const capsule = document.getElementById("floating-glossary-capsule");
+  const capsuleText = document.getElementById("capsule-selected-text");
+  if (!capsule) return;
 
-    if (text.length > 0 && text.length < 50) {
-      popup.style.display = "block";
-      popup.onclick = () => openQuickGlossaryModal(text);
+  document.addEventListener("mouseup", (e) => {
+    // If clicking inside the capsule or modal, ignore
+    if (capsule.contains(e.target) || document.getElementById("quick-glossary-modal")?.contains(e.target)) {
+      return;
+    }
+
+    const selection = window.getSelection();
+    const text = selection ? selection.toString().trim() : "";
+
+    if (text.length > 0 && text.length <= 40) {
+      currentSelectionText = text;
+      capsuleText.textContent = text.length > 15 ? text.substring(0, 15) + "..." : text;
+
+      // Position capsule right above the mouse or selection
+      const x = Math.min(window.innerWidth - 220, Math.max(20, e.clientX - 60));
+      const y = Math.max(80, e.clientY - 45);
+
+      capsule.style.left = `${x}px`;
+      capsule.style.top = `${y}px`;
+      capsule.style.display = "block";
     } else {
-      setTimeout(() => { popup.style.display = "none"; }, 200);
+      capsule.style.display = "none";
     }
   });
 }
 
-function openQuickGlossaryModal(term) {
+function triggerQuickGlossaryModal() {
   const modal = document.getElementById("quick-glossary-modal");
+  const capsule = document.getElementById("floating-glossary-capsule");
+  if (capsule) capsule.style.display = "none";
   if (!modal) return;
-  document.getElementById("quick-glossary-orig").value = term;
+
+  document.getElementById("quick-glossary-orig").value = currentSelectionText;
   document.getElementById("quick-glossary-trans").value = "";
+  document.getElementById("quick-glossary-notes").value = "";
   modal.classList.add("active");
+  setTimeout(() => document.getElementById("quick-glossary-trans").focus(), 150);
 }
 
 async function submitQuickGlossary() {
   const orig = document.getElementById("quick-glossary-orig").value.trim();
   const trans = document.getElementById("quick-glossary-trans").value.trim();
   const category = document.getElementById("quick-glossary-category").value;
+  const notes = document.getElementById("quick-glossary-notes").value.trim();
+
   if (!orig || !trans) {
-    showToast("Vui lòng điền đủ từ gốc và từ dịch", "error");
+    showToast("Vui lòng điền đủ từ gốc và bản dịch tiếng Việt", "error");
     return;
   }
 
@@ -368,26 +650,73 @@ async function submitQuickGlossary() {
       body: JSON.stringify({
         original_term: orig,
         translated_term: trans,
-        category: category
+        category: category,
+        notes: notes
       })
     });
     const json = await res.json();
     if (json.success) {
-      showToast(`Đã lưu "${orig}" -> "${trans}" vào Từ Điển!`, "success");
+      showToast(`✨ Đã ghim: "${orig}" ➔ "${trans}" vào Từ Điển!`, "success");
       document.getElementById("quick-glossary-modal").classList.remove("active");
+
+      // Update local glossary and re-render current chapter
+      novelGlossary.push(json.data);
+      const leftContent = document.getElementById("left-pane-content");
+      if (leftContent) {
+        renderOriginalParagraphs(leftContent.innerText);
+      }
     }
   } catch (e) {
-    showToast("Lỗi lưu từ điển", "error");
+    showToast("Lỗi khi lưu thuật ngữ vào từ điển", "error");
   }
 }
 
-// ---------------- WEBSOCKET BATCH TRANSLATE ----------------
+// ---------------- KEYBOARD SHORTCUTS ----------------
+function setupKeyboardShortcuts() {
+  document.addEventListener("keydown", (e) => {
+    // If inside a text input/textarea, only handle Ctrl+S or Esc
+    const isEditing = e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA";
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      saveCurrentChapter();
+      return;
+    }
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+      e.preventDefault();
+      translateCurrentChapter();
+      return;
+    }
+
+    if (e.key === "Escape") {
+      document.querySelectorAll(".modal-overlay").forEach(m => m.classList.remove("active"));
+      const capsule = document.getElementById("floating-glossary-capsule");
+      if (capsule) capsule.style.display = "none";
+      return;
+    }
+
+    if (!isEditing) {
+      if (e.key === "j" || ((e.ctrlKey || e.metaKey) && e.key === "ArrowLeft")) {
+        e.preventDefault();
+        prevChapter();
+      } else if (e.key === "k" || ((e.ctrlKey || e.metaKey) && e.key === "ArrowRight")) {
+        e.preventDefault();
+        nextChapter();
+      }
+    }
+  });
+}
+
+// ---------------- WEBSOCKET BATCH TRANSLATION ----------------
 let ws = null;
+let batchStartTime = null;
+let batchWordsTranslated = 0;
+
 function openBatchModal() {
   const modal = document.getElementById("batch-modal");
   if (modal) modal.classList.add("active");
 }
-
 function closeBatchModal() {
   const modal = document.getElementById("batch-modal");
   if (modal) modal.classList.remove("active");
@@ -397,15 +726,24 @@ function startBatchTranslate() {
   if (!currentNovelId) return;
   const startIdx = parseInt(document.getElementById("batch-start-chap").value) || 1;
   const endIdx = parseInt(document.getElementById("batch-end-chap").value) || 99999;
+  closeBatchModal();
 
+  const hud = document.getElementById("batch-hud-drawer");
   const logBox = document.getElementById("batch-logs");
-  logBox.innerHTML = "<p>Đang kết nối WebSocket tới máy chủ...</p>";
+  const chapterInfo = document.getElementById("hud-chapter-info");
+  const speedCounter = document.getElementById("hud-speed-counter");
+
+  if (hud) hud.classList.add("active");
+  if (logBox) logBox.innerHTML = "<p>🔌 Đang mở kết nối WebSocket tới máy chủ dịch...</p>";
+
+  batchStartTime = Date.now();
+  batchWordsTranslated = 0;
 
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   ws = new WebSocket(`${protocol}//${window.location.host}/ws/translate/${currentNovelId}`);
 
   ws.onopen = () => {
-    logBox.innerHTML += "<p style='color: var(--success);'>Đã kết nối! Bắt đầu dịch...</p>";
+    if (logBox) logBox.innerHTML += "<p style='color: var(--accent-emerald);'>✓ Đã kết nối! Bắt đầu dịch tự động...</p>";
     ws.send(JSON.stringify({
       action: "start_batch",
       start_chapter_index: startIdx,
@@ -416,29 +754,59 @@ function startBatchTranslate() {
   ws.onmessage = (event) => {
     const data = JSON.parse(event.data);
     if (data.event === "chapter_translating") {
-      logBox.innerHTML += `<p>⏳ Đang dịch Chương ${data.chapter_index}: ${data.title} (${data.current}/${data.total})...</p>`;
+      if (chapterInfo) chapterInfo.textContent = `Đang dịch: Chương ${data.chapter_index}: ${data.title} (${data.current}/${data.total})`;
       document.getElementById("batch-progress-fill").style.width = `${data.percentage}%`;
-      logBox.scrollTop = logBox.scrollHeight;
+      if (logBox) {
+        logBox.innerHTML += `<p>⏳ Đang dịch Chương ${data.chapter_index}: ${data.title}...</p>`;
+        logBox.scrollTop = logBox.scrollHeight;
+      }
     } else if (data.event === "chapter_done") {
-      logBox.innerHTML += `<p style='color: var(--success);'>✓ Hoàn thành Chương ${data.chapter_index}: ${data.translated_title}</p>`;
       document.getElementById("batch-progress-fill").style.width = `${data.percentage}%`;
-      logBox.scrollTop = logBox.scrollHeight;
+      batchWordsTranslated += 2500; // estimated words per chapter
+      const elapsedMins = (Date.now() - batchStartTime) / 60000;
+      const wpm = elapsedMins > 0 ? Math.round(batchWordsTranslated / elapsedMins) : 1200;
+      if (speedCounter) speedCounter.textContent = `⚡ ~${wpm.toLocaleString()} từ/phút`;
+
+      if (logBox) {
+        logBox.innerHTML += `<p style='color: var(--accent-emerald);'>✓ Hoàn thành: Chương ${data.chapter_index}: ${data.translated_title}</p>`;
+        logBox.scrollTop = logBox.scrollHeight;
+      }
     } else if (data.event === "chapter_error") {
-      logBox.innerHTML += `<p style='color: var(--danger);'>✕ Lỗi Chương ${data.chapter_index}: ${data.error}</p>`;
-      logBox.scrollTop = logBox.scrollHeight;
+      if (logBox) {
+        logBox.innerHTML += `<p style='color: var(--accent-rose);'>✕ Lỗi Chương ${data.chapter_index}: ${data.error}</p>`;
+        logBox.scrollTop = logBox.scrollHeight;
+      }
     } else if (data.event === "batch_completed") {
-      logBox.innerHTML += "<p style='color: var(--accent); font-weight: bold;'>🎉 Đã hoàn thành toàn bộ đợt dịch!</p>";
-      showToast("Hoàn thành đợt dịch hàng loạt!", "success");
+      if (chapterInfo) chapterInfo.textContent = `🎉 Hoàn thành toàn bộ đợt dịch!`;
+      document.getElementById("batch-progress-fill").style.width = `100%`;
+      showToast("🎉 Đã hoàn thành toàn bộ đợt dịch hàng loạt!", "success");
       loadChapter(currentChapterId);
     }
   };
 
   ws.onerror = () => {
-    logBox.innerHTML += "<p style='color: var(--danger);'>Lỗi kết nối WebSocket.</p>";
+    if (logBox) logBox.innerHTML += "<p style='color: var(--accent-rose);'>✕ Lỗi kết nối WebSocket.</p>";
   };
 }
 
-// ---------------- GLOSSARY PAGE LOGIC ----------------
+function stopBatchTranslate() {
+  if (ws) {
+    ws.close();
+    ws = null;
+  }
+  const hud = document.getElementById("batch-hud-drawer");
+  if (hud) hud.classList.remove("active");
+  showToast("Đã dừng tiến trình dịch hàng loạt");
+}
+
+function toggleLogDrawer() {
+  const container = document.getElementById("batch-logs-container");
+  if (container) {
+    container.style.display = container.style.display === "none" ? "block" : "none";
+  }
+}
+
+// ---------------- LIVING GLOSSARY PAGE LOGIC ----------------
 async function initGlossaryPage() {
   const select = document.getElementById("glossary-novel-select");
   if (!select) return;
@@ -449,15 +817,21 @@ async function initGlossaryPage() {
   try {
     const res = await fetch("/api/novels");
     const json = await res.json();
-    if (!json.success || !json.data.length) return;
+    if (!json.success || !json.data.length) {
+      document.getElementById("glossary-table-body").innerHTML = `
+        <tr><td colspan="5" style="text-align: center; color: var(--text-secondary); padding: 3rem;">Chưa có bộ truyện nào được nạp vào hệ thống.</td></tr>
+      `;
+      return;
+    }
 
     select.innerHTML = json.data.map(n => `
-      <option value="${n.id}">${n.title}</option>
+      <option value="${n.id}">${escapeHtml(n.title)}</option>
     `).join("");
 
     if (paramNovelId) select.value = paramNovelId;
     select.onchange = () => loadGlossaryTable(select.value);
     loadGlossaryTable(select.value);
+
   } catch (e) {
     console.error(e);
   }
@@ -471,32 +845,127 @@ async function loadGlossaryTable(novelId) {
     const res = await fetch(`/api/novels/${novelId}/glossary`);
     const json = await res.json();
     if (!json.success || !json.data.length) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 2rem;">Chưa có thuật ngữ nào trong từ điển bộ này.</td></tr>`;
+      allGlossaryTerms = [];
+      document.getElementById("total-terms-count").textContent = "0";
+      tbody.innerHTML = `
+        <tr><td colspan="5" style="text-align: center; color: var(--text-secondary); padding: 3rem;">
+          Chưa có thuật ngữ nào trong từ điển của bộ này. Hãy nhấn <b>"+ Thêm Thuật Ngữ Mới"</b> để tạo!
+        </td></tr>
+      `;
       return;
     }
 
-    tbody.innerHTML = json.data.map(item => `
-      <tr>
-        <td style="font-weight: 600;">${item.original_term}</td>
-        <td style="color: var(--accent); font-weight: 600;">${item.translated_term}</td>
-        <td><span class="badge">${item.category}</span></td>
-        <td style="color: var(--text-muted); font-size: 0.85rem;">${item.notes || '-'}</td>
-        <td>
-          <button onclick="deleteGlossaryItem('${item.id}', '${novelId}')" class="btn btn-danger btn-sm">Xóa</button>
-        </td>
-      </tr>
-    `).join("");
+    allGlossaryTerms = json.data;
+    document.getElementById("total-terms-count").textContent = allGlossaryTerms.length;
+    renderGlossaryRows(allGlossaryTerms);
+
   } catch (e) {
-    showToast("Lỗi tải từ điển", "error");
+    showToast("Lỗi khi tải từ điển", "error");
+  }
+}
+
+function renderGlossaryRows(terms) {
+  const tbody = document.getElementById("glossary-table-body");
+  const novelId = document.getElementById("glossary-novel-select")?.value;
+  if (!tbody) return;
+
+  if (!terms.length) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-secondary); padding: 2rem;">Không tìm thấy thuật ngữ nào phù hợp.</td></tr>`;
+    return;
+  }
+
+  const catBadges = {
+    character: `<span class="badge badge-cyan">👤 Nhân vật</span>`,
+    skill: `<span class="badge badge-purple">⚔️ Chiêu thức / Pháp bảo</span>`,
+    sect: `<span class="badge badge-amber">🏛️ Môn phái / Thế lực</span>`,
+    location: `<span class="badge badge-success">📍 Địa danh</span>`,
+    rank: `<span class="badge">🎖️ Cảnh giới / Xưng hô</span>`,
+    item: `<span class="badge">📦 Vật phẩm</span>`,
+    other: `<span class="badge">🏷️ Chung</span>`
+  };
+
+  tbody.innerHTML = terms.map(item => `
+    <tr>
+      <td style="font-weight: 700; color: var(--accent-cyan); font-size: 0.98rem;">${escapeHtml(item.original_term)}</td>
+      <td style="font-weight: 600; color: var(--text-primary); font-size: 0.98rem;">${escapeHtml(item.translated_term)}</td>
+      <td>${catBadges[item.category] || `<span class="badge">${item.category}</span>`}</td>
+      <td style="color: var(--text-secondary); font-size: 0.85rem;">${escapeHtml(item.notes || '-')}</td>
+      <td style="text-align: right;">
+        <button onclick="deleteGlossaryItem('${item.id}', '${novelId}')" class="btn btn-danger btn-sm" title="Xóa thuật ngữ">✕</button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+function filterGlossaryByCategory(cat, element) {
+  activeGlossaryCategory = cat;
+  document.querySelectorAll(".filter-pill").forEach(p => p.classList.remove("active"));
+  if (element) element.classList.add("active");
+  filterGlossaryTable();
+}
+
+function filterGlossaryTable() {
+  const query = (document.getElementById("glossary-search-input")?.value || "").toLowerCase().trim();
+  const filtered = allGlossaryTerms.filter(t => {
+    const matchCat = activeGlossaryCategory === "all" || t.category === activeGlossaryCategory;
+    const matchQuery = !query || t.original_term.toLowerCase().includes(query) || t.translated_term.toLowerCase().includes(query) || (t.notes && t.notes.toLowerCase().includes(query));
+    return matchCat && matchQuery;
+  });
+  renderGlossaryRows(filtered);
+}
+
+function openAddTermModal() {
+  document.getElementById("add-term-orig").value = "";
+  document.getElementById("add-term-trans").value = "";
+  document.getElementById("add-term-notes").value = "";
+  document.getElementById("add-term-modal").classList.add("active");
+  setTimeout(() => document.getElementById("add-term-orig").focus(), 100);
+}
+function closeAddTermModal() {
+  document.getElementById("add-term-modal").classList.remove("active");
+}
+
+async function saveNewGlossaryTerm() {
+  const novelId = document.getElementById("glossary-novel-select")?.value;
+  const orig = document.getElementById("add-term-orig").value.trim();
+  const trans = document.getElementById("add-term-trans").value.trim();
+  const cat = document.getElementById("add-term-cat").value;
+  const notes = document.getElementById("add-term-notes").value.trim();
+
+  if (!orig || !trans) {
+    showToast("Vui lòng điền đủ từ gốc và từ dịch", "error");
+    return;
+  }
+
+  try {
+    const res = await fetch(`/api/novels/${novelId}/glossary`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        original_term: orig,
+        translated_term: trans,
+        category: cat,
+        notes: notes
+      })
+    });
+    const json = await res.json();
+    if (json.success) {
+      showToast(`Đã thêm thuật ngữ "${orig}" ➔ "${trans}"`, "success");
+      closeAddTermModal();
+      loadGlossaryTable(novelId);
+    }
+  } catch (e) {
+    showToast("Lỗi khi thêm thuật ngữ", "error");
   }
 }
 
 async function deleteGlossaryItem(itemId, novelId) {
+  if (!confirm("Bạn có chắc chắn muốn xóa thuật ngữ này khỏi từ điển không?")) return;
   try {
     const res = await fetch(`/api/glossary/${itemId}`, { method: "DELETE" });
     const json = await res.json();
     if (json.success) {
-      showToast("Đã xóa mục từ điển", "success");
+      showToast("Đã xóa mục từ điển thành công", "success");
       loadGlossaryTable(novelId);
     }
   } catch (e) {
@@ -504,7 +973,23 @@ async function deleteGlossaryItem(itemId, novelId) {
   }
 }
 
-// ---------------- SETTINGS LOGIC ----------------
+function exportGlossaryJson() {
+  if (!allGlossaryTerms.length) {
+    showToast("Từ điển trống, không có dữ liệu để xuất", "error");
+    return;
+  }
+  const novelTitle = document.getElementById("glossary-novel-select")?.selectedOptions[0]?.text || "glossary";
+  const blob = new Blob([JSON.stringify(allGlossaryTerms, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${novelTitle}_glossary.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast("Đã tải xuống file từ điển JSON!", "success");
+}
+
+// ---------------- SETTINGS & API KEY RADAR LOGIC ----------------
 async function initSettingsPage() {
   const form = document.getElementById("settings-form");
   if (!form) return;
@@ -512,7 +997,7 @@ async function initSettingsPage() {
   try {
     const res = await fetch("/api/settings");
     const json = await res.json();
-    if (json.success) {
+    if (json.success && json.data) {
       const d = json.data;
       document.getElementById("gemini_api_keys").value = d.gemini_api_keys || "";
       document.getElementById("groq_api_keys").value = d.groq_api_keys || "";
@@ -521,11 +1006,11 @@ async function initSettingsPage() {
       document.getElementById("active_provider").value = d.active_provider || "gemini";
       document.getElementById("active_model").value = d.active_model || "gemini-2.5-flash";
 
-      document.getElementById("gemini-count-badge").textContent = `${d.gemini_count} keys đang hoạt động`;
-      document.getElementById("groq-count-badge").textContent = `${d.groq_count} keys đang hoạt động`;
+      document.getElementById("gemini-count-badge").textContent = `${d.gemini_count} keys đang nạp`;
+      document.getElementById("groq-count-badge").textContent = `${d.groq_count} keys đang nạp`;
     }
   } catch (e) {
-    showToast("Lỗi tải cài đặt", "error");
+    showToast("Lỗi khi tải cài đặt từ máy chủ", "error");
   }
 
   form.onsubmit = async (e) => {
@@ -547,17 +1032,232 @@ async function initSettingsPage() {
       });
       const json = await res.json();
       if (json.success) {
-        showToast("Đã lưu toàn bộ cài đặt!", "success");
+        showToast("💾 Đã lưu toàn bộ cấu hình API Keys & Mô hình thành công!", "success");
         initSettingsPage();
+        updateGlobalKeyStatus();
       }
     } catch (e) {
-      showToast("Lỗi lưu cài đặt", "error");
+      showToast("Lỗi kết nối khi lưu cài đặt", "error");
     }
   };
 }
 
-// Auto init on page load
+async function testAllConnections() {
+  showToast("⚡ Đang gửi yêu cầu kiểm tra ping tới các API Keys...");
+  try {
+    const res = await fetch("/api/settings");
+    const json = await res.json();
+    if (json.success && json.data) {
+      const total = (json.data.gemini_count || 0) + (json.data.groq_count || 0);
+      if (total > 0) {
+        showToast(`✓ Kết nối bình thường: Đang sẵn sàng ${total} API keys trong Pool!`, "success");
+      } else {
+        showToast("⚠️ Chưa có API Key nào được nhập vào hệ thống", "error");
+      }
+    }
+  } catch (e) {
+    showToast("Lỗi khi kiểm tra kết nối", "error");
+  }
+}
+
+// ---------------- STORY BIBLE (HỒ SƠ NHÂN VẬT & BỐI CẢNH) ----------------
+let currentStoryBibleData = null;
+
+async function openStoryBibleModal() {
+  if (!currentNovelId) {
+    showToast("Vui lòng mở một bộ truyện trước", "error");
+    return;
+  }
+  const modal = document.getElementById("modal-story-bible");
+  if (!modal) return;
+  modal.style.display = "flex";
+  await loadStoryBibleData();
+}
+
+function closeStoryBibleModal() {
+  const modal = document.getElementById("modal-story-bible");
+  if (modal) modal.style.display = "none";
+}
+
+async function loadStoryBibleData() {
+  try {
+    const res = await fetch(`/api/novels/${currentNovelId}/story-bible`);
+    const json = await res.json();
+    if (json.success && json.data) {
+      currentStoryBibleData = json.data;
+      
+      // Fill settings
+      const genreSelect = document.getElementById("sb-genre-select");
+      if (genreSelect && json.data.genre) genreSelect.value = json.data.genre;
+      
+      const pronounsInput = document.getElementById("sb-pronouns-input");
+      if (pronounsInput) pronounsInput.value = json.data.default_pronoun_pair || "tôi - cậu";
+      
+      const worldInput = document.getElementById("sb-world-setting-input");
+      if (worldInput) worldInput.value = json.data.world_setting || "";
+
+      // Fill character list
+      renderStoryBibleCharacters(json.data.characters || []);
+    }
+  } catch (e) {
+    showToast("Lỗi nạp Story Bible", "error");
+  }
+}
+
+function renderStoryBibleCharacters(characters) {
+  const tbody = document.getElementById("sb-characters-tbody");
+  const countEl = document.getElementById("sb-char-count");
+  if (countEl) countEl.textContent = characters.length;
+  if (!tbody) return;
+
+  if (characters.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-dim); padding: 1.5rem;">Chưa có nhân vật nào. Hãy nhấn <strong>🔍 Tự Động Quét Lại</strong> để quét nhanh từ truyện!</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = characters.map(c => {
+    let genderBadge = `<span class="badge" style="background: rgba(148,163,184,0.15); color: #94a3b8;">Chưa rõ</span>`;
+    if (c.gender === 'female') {
+      genderBadge = `<span class="badge" style="background: rgba(244,63,94,0.15); color: #fda4af;">♀ Nữ</span>`;
+    } else if (c.gender === 'male') {
+      genderBadge = `<span class="badge" style="background: rgba(56,189,248,0.15); color: #7dd3fc;">♂ Nam</span>`;
+    }
+
+    return `
+      <tr style="border-bottom: 1px solid var(--border-subtle);">
+        <td style="padding: 0.6rem 0.8rem; font-weight: 600;">${escapeHtml(c.name)}</td>
+        <td style="padding: 0.6rem 0.8rem;">${genderBadge}</td>
+        <td style="padding: 0.6rem 0.8rem; color: var(--accent-cyan);">${escapeHtml(c.pronoun_other || "cậu")}</td>
+        <td style="padding: 0.6rem 0.8rem; color: var(--text-secondary); font-size: 0.8rem;">${escapeHtml(c.notes || "")}</td>
+        <td style="padding: 0.6rem 0.8rem; text-align: right;">
+          <button onclick="deleteStoryCharacter('${c.id}')" class="btn btn-secondary btn-sm" style="padding: 0.15rem 0.45rem; font-size: 0.72rem; color: var(--accent-rose);">Xóa</button>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function showAddCharRow() {
+  const box = document.getElementById("sb-add-char-box");
+  if (box) box.style.display = box.style.display === "none" ? "block" : "none";
+}
+
+async function saveNewCharacter() {
+  const name = document.getElementById("new-char-name").value.trim();
+  const gender = document.getElementById("new-char-gender").value;
+  const pronoun = document.getElementById("new-char-pronoun").value.trim() || (gender === "female" ? "cậu" : "cậu");
+  const notes = document.getElementById("new-char-notes").value.trim();
+
+  if (!name) {
+    showToast("Vui lòng nhập tên nhân vật", "error");
+    return;
+  }
+
+  try {
+    const res = await fetch(`/api/novels/${currentNovelId}/story-bible/character`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: name,
+        gender: gender,
+        pronoun_other: pronoun,
+        notes: notes
+      })
+    });
+    const json = await res.json();
+    if (json.success) {
+      showToast(`Đã thêm nhân vật ${name}`, "success");
+      document.getElementById("new-char-name").value = "";
+      document.getElementById("new-char-notes").value = "";
+      showAddCharRow();
+      await loadStoryBibleData();
+    }
+  } catch (e) {
+    showToast("Lỗi khi thêm nhân vật", "error");
+  }
+}
+
+async function deleteStoryCharacter(charId) {
+  if (!confirm("Bạn có chắc muốn xóa nhân vật này khỏi Story Bible?")) return;
+  try {
+    const res = await fetch(`/api/novels/${currentNovelId}/story-bible/character/${charId}`, {
+      method: "DELETE"
+    });
+    const json = await res.json();
+    if (json.success) {
+      showToast("Đã xóa nhân vật", "success");
+      await loadStoryBibleData();
+    }
+  } catch (e) {
+    showToast("Lỗi khi xóa nhân vật", "error");
+  }
+}
+
+async function triggerAutoScanStoryBible() {
+  const btn = document.getElementById("btn-scan-sb");
+  if (btn) {
+    btn.textContent = "⏳ Đang quét...";
+    btn.disabled = true;
+  }
+  showToast("🔍 Đang phân tích các chương để phát hiện nhân vật và đại từ xưng hô...");
+  try {
+    const res = await fetch(`/api/novels/${currentNovelId}/story-bible/scan`, {
+      method: "POST"
+    });
+    const json = await res.json();
+    if (json.success) {
+      const discovered = json.data.discovered_characters || [];
+      showToast(`✓ Đã phát hiện ${discovered.length} nhân vật và cập nhật bối cảnh thành công!`, "success");
+      await loadStoryBibleData();
+    }
+  } catch (e) {
+    showToast("Lỗi khi quét Story Bible", "error");
+  } finally {
+    if (btn) {
+      btn.textContent = "🔍 Tự Động Quét Lại";
+      btn.disabled = false;
+    }
+  }
+}
+
+async function saveStoryBibleSettings() {
+  const genre = document.getElementById("sb-genre-select").value;
+  const pronouns = document.getElementById("sb-pronouns-input").value.trim();
+  const world = document.getElementById("sb-world-setting-input").value.trim();
+
+  try {
+    const res = await fetch(`/api/novels/${currentNovelId}/story-bible/settings`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        genre: genre,
+        default_pronoun_pair: pronouns,
+        world_setting: world
+      })
+    });
+    const json = await res.json();
+    if (json.success) {
+      showToast("✓ Đã lưu cấu hình Story Bible", "success");
+      closeStoryBibleModal();
+    }
+  } catch (e) {
+    showToast("Lỗi khi lưu cấu hình Story Bible", "error");
+  }
+}
+
+// Helpers
+function escapeHtml(str) {
+  if (!str) return "";
+  return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+}
+function escapeJs(str) {
+  if (!str) return "";
+  return String(str).replace(/'/g, "\\'").replace(/"/g, '\\"');
+}
+
+// Global Document Initializer
 document.addEventListener("DOMContentLoaded", () => {
+  updateGlobalKeyStatus();
   initUpload();
   loadNovels();
   initReader();

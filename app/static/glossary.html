@@ -3,25 +3,30 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Quản Lý Từ Điển & Nhân Vật - Tool Dịch</title>
+  <title>Từ Điển Thực Thể & Nhân Vật (Glossary) - Tool Dịch</title>
   <link rel="stylesheet" href="/static/css/style.css">
   <style>
-    table {
+    .glossary-table {
       width: 100%;
       border-collapse: collapse;
-      margin-top: 1rem;
-    }
-    th, td {
-      padding: 0.8rem 1rem;
-      border-bottom: 1px solid var(--border-color);
       text-align: left;
     }
-    th {
-      background-color: rgba(15, 23, 42, 0.6);
-      font-size: 0.85rem;
-      color: var(--text-muted);
+    .glossary-table th {
+      background-color: rgba(14, 20, 34, 0.9);
+      padding: 0.9rem 1.2rem;
+      font-size: 0.82rem;
       text-transform: uppercase;
       letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .glossary-table td {
+      padding: 0.9rem 1.2rem;
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 0.92rem;
+    }
+    .glossary-table tr:hover td {
+      background-color: rgba(255, 255, 255, 0.02);
     }
   </style>
 </head>
@@ -29,7 +34,7 @@
   <header>
     <div class="navbar">
       <a href="/" class="brand">
-        📚 <span>Tool Dịch</span>
+        📚 <span class="brand-gradient">Tool Dịch</span>
       </a>
       <ul class="nav-links">
         <li><a href="/">Trang Chủ</a></li>
@@ -37,42 +42,69 @@
         <li><a href="/glossary" class="active">Từ Điển</a></li>
         <li><a href="/settings">Cài Đặt & Keys</a></li>
       </ul>
+      <a href="/settings" id="nav-key-status" class="key-status-pill" title="Xem tình trạng API Keys">
+        <span class="dot"></span>
+        <span id="nav-key-count">Đang kiểm tra keys...</span>
+      </a>
     </div>
   </header>
 
   <main class="container">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
-      <div>
-        <h2 style="font-size: 1.4rem;">📖 Quản Lý Từ Điển Thực Thể (Glossary)</h2>
-        <p style="color: var(--text-muted); font-size: 0.9rem;">
-          Tất cả các từ khóa ở đây sẽ được AI tuân thủ tuyệt đối, giữ tính đồng nhất 100% trong toàn bộ truyện.
-        </p>
+    <div class="card" style="margin-bottom: 1.5rem;">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+        <div>
+          <h2 style="font-size: 1.45rem; font-weight: 700; margin-bottom: 0.3rem;">📖 Quản Lý Ma Trận Từ Điển Thực Thể (Living Glossary)</h2>
+          <p style="color: var(--text-secondary); font-size: 0.9rem;">
+            AI sẽ tuân thủ tuyệt đối các thuật ngữ dưới đây trong mọi chương dịch, đảm bảo 100% tính nhất quán về tên nhân vật, địa danh và chiêu thức.
+          </p>
+        </div>
+
+        <div style="display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
+          <select id="glossary-novel-select" class="form-control" style="width: auto; min-width: 220px; font-weight: 600;">
+            <!-- Options injected by JS -->
+          </select>
+          <button onclick="openAddTermModal()" class="btn btn-primary btn-sm">
+            ➕ Thêm Thuật Ngữ Mới
+          </button>
+          <button onclick="exportGlossaryJson()" class="btn btn-secondary btn-sm" title="Xuất từ điển dạng JSON">
+            📤 Xuất JSON
+          </button>
+        </div>
       </div>
 
-      <div style="display: flex; gap: 0.8rem; align-items: center;">
-        <select id="glossary-novel-select" class="form-control" style="width: auto; min-width: 220px;">
-          <!-- Novel options -->
-        </select>
-        <button onclick="document.getElementById('add-term-modal').classList.add('active')" class="btn btn-primary">
-          ➕ Thêm Thuật Ngữ Mới
-        </button>
+      <!-- Search & Filters -->
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+        <!-- Category Filter Pills -->
+        <div class="filter-pills" style="margin-bottom: 0;">
+          <div class="filter-pill active" onclick="filterGlossaryByCategory('all', this)">Tất cả (<span id="total-terms-count">0</span>)</div>
+          <div class="filter-pill" onclick="filterGlossaryByCategory('character', this)">👤 Nhân vật</div>
+          <div class="filter-pill" onclick="filterGlossaryByCategory('skill', this)">⚔️ Chiêu thức / Pháp bảo</div>
+          <div class="filter-pill" onclick="filterGlossaryByCategory('sect', this)">🏛️ Môn phái / Thế lực</div>
+          <div class="filter-pill" onclick="filterGlossaryByCategory('location', this)">📍 Địa danh</div>
+          <div class="filter-pill" onclick="filterGlossaryByCategory('rank', this)">🎖️ Cảnh giới / Xưng hô</div>
+          <div class="filter-pill" onclick="filterGlossaryByCategory('item', this)">📦 Vật phẩm</div>
+        </div>
+
+        <input type="text" id="glossary-search-input" oninput="filterGlossaryTable()" placeholder="🔍 Tìm kiếm từ gốc hoặc từ dịch..." class="form-control" style="width: 260px; font-size: 0.85rem; padding: 0.45rem 0.8rem;">
       </div>
     </div>
 
-    <!-- Glossary Table -->
+    <!-- Data Table Card -->
     <div class="card" style="padding: 0; overflow-x: auto;">
-      <table>
+      <table class="glossary-table">
         <thead>
           <tr>
-            <th>Từ Gốc (Nguyên tác)</th>
-            <th>Bản Dịch Tiếng Việt Chuẩn</th>
-            <th>Phân Loại</th>
-            <th>Ghi Chú Bối Cảnh</th>
-            <th>Thao Tác</th>
+            <th style="width: 25%;">Từ Gốc (Nguyên tác)</th>
+            <th style="width: 25%;">Bản Dịch Chuẩn</th>
+            <th style="width: 18%;">Phân Loại</th>
+            <th style="width: 22%;">Ghi Chú Ngữ Cảnh & Xưng Hô</th>
+            <th style="width: 10%; text-align: right;">Thao Tác</th>
           </tr>
         </thead>
         <tbody id="glossary-table-body">
-          <!-- Rows injected by JS -->
+          <tr>
+            <td colspan="5" style="text-align: center; color: var(--text-secondary); padding: 2.5rem;">Đang tải danh sách thuật ngữ...</td>
+          </tr>
         </tbody>
       </table>
     </div>
@@ -81,77 +113,46 @@
   <!-- Add Term Modal -->
   <div class="modal-overlay" id="add-term-modal">
     <div class="modal-content">
-      <h3 style="margin-bottom: 1rem;">Thêm Thuật Ngữ Vào Từ Điển</h3>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.2rem;">
+        <h3 style="font-size: 1.25rem; font-weight: 700; color: var(--accent-cyan);">➕ Thêm Thuật Ngữ Vào Từ Điển</h3>
+        <button onclick="closeAddTermModal()" class="btn btn-secondary btn-sm" style="padding: 0.2rem 0.5rem;">✕</button>
+      </div>
+
       <div class="form-group">
         <label>Từ Gốc (Trung / Nhật / Anh)</label>
-        <input type="text" id="add-term-orig" class="form-control" placeholder="Ví dụ: 叶修 hoặc Arthur">
+        <input type="text" id="add-term-orig" class="form-control" placeholder="Ví dụ: 叶修 hoặc 青竹蜂云剑" autofocus>
       </div>
+
       <div class="form-group">
-        <label>Nghĩa Tiếng Việt Chuẩn</label>
-        <input type="text" id="add-term-trans" class="form-control" placeholder="Ví dụ: Diệp Tu">
+        <label>Bản Dịch Tiếng Việt Chuẩn</label>
+        <input type="text" id="add-term-trans" class="form-control" placeholder="Ví dụ: Diệp Tu hoặc Thanh Trúc Phong Vân Kiếm">
       </div>
+
       <div class="form-group">
-        <label>Phân Loại</label>
+        <label>Phân Loại Thuật Ngữ</label>
         <select id="add-term-cat" class="form-control">
-          <option value="character">Nhân vật</option>
-          <option value="location">Địa danh</option>
-          <option value="skill">Chiêu thức / Pháp bảo</option>
-          <option value="sect">Môn phái / Bang hội</option>
-          <option value="item">Vật phẩm</option>
+          <option value="character">👤 Nhân vật (Tên riêng, Biệt danh)</option>
+          <option value="skill">⚔️ Pháp bảo / Chiêu thức / Đan dược</option>
+          <option value="sect">🏛️ Môn phái / Thế lực / Bang phái</option>
+          <option value="location">📍 Địa danh / Bí cảnh / Thành trì</option>
+          <option value="rank">🎖️ Cảnh giới / Chức danh / Xưng hô</option>
+          <option value="item">📦 Vật phẩm / Dị bảo</option>
+          <option value="other">🏷️ Thuật ngữ chung</option>
         </select>
       </div>
+
       <div class="form-group">
-        <label>Ghi Chú Bổ Sung (Giới tính, vai trò)</label>
-        <input type="text" id="add-term-notes" class="form-control" placeholder="Ví dụ: Nam chính, cựu đội trưởng Gia Thế">
+        <label>Ghi Chú Bối Cảnh (Tùy chọn)</label>
+        <input type="text" id="add-term-notes" class="form-control" placeholder="Ví dụ: Nam chính, cựu đội trưởng Gia Thế, xưng hô Tôi-Cậu">
       </div>
-      <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
-        <button onclick="document.getElementById('add-term-modal').classList.remove('active')" class="btn btn-secondary">Hủy</button>
-        <button onclick="submitNewGlossaryTerm()" class="btn btn-primary">Lưu Thuật Ngữ</button>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1.5rem;">
+        <button type="button" onclick="closeAddTermModal()" class="btn btn-secondary">Hủy</button>
+        <button type="button" onclick="saveNewGlossaryTerm()" class="btn btn-primary">Lưu Thuật Ngữ</button>
       </div>
     </div>
   </div>
 
   <script src="/static/js/app.js"></script>
-  <script>
-    async function submitNewGlossaryTerm() {
-      const novelId = document.getElementById("glossary-novel-select").value;
-      if (!novelId) {
-        showToast("Vui lòng chọn truyện trước", "error");
-        return;
-      }
-      const orig = document.getElementById("add-term-orig").value.trim();
-      const trans = document.getElementById("add-term-trans").value.trim();
-      const cat = document.getElementById("add-term-cat").value;
-      const notes = document.getElementById("add-term-notes").value.trim();
-
-      if (!orig || !trans) {
-        showToast("Vui lòng điền đủ từ gốc và từ dịch", "error");
-        return;
-      }
-
-      try {
-        const res = await fetch(`/api/novels/${novelId}/glossary`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            original_term: orig,
-            translated_term: trans,
-            category: cat,
-            notes: notes
-          })
-        });
-        const json = await res.json();
-        if (json.success) {
-          showToast("Đã thêm từ vào từ điển!", "success");
-          document.getElementById("add-term-modal").classList.remove("active");
-          document.getElementById("add-term-orig").value = "";
-          document.getElementById("add-term-trans").value = "";
-          loadGlossaryTable(novelId);
-        }
-      } catch (e) {
-        showToast("Lỗi khi thêm từ điển", "error");
-      }
-    }
-  </script>
 </body>
 </html>

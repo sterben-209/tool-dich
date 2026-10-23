@@ -9,6 +9,7 @@ from app.core.logger import logger
 from app.engine.router.llm_router import router as llm_router
 from app.engine.prompts.templates import build_system_prompt, build_translation_payload
 from app.engine.glossary.manager import get_relevant_glossary
+from app.engine.cleaner.story_bible import get_novel_context
 
 router = APIRouter(tags=["Translation"])
 
@@ -40,10 +41,16 @@ async def process_translate_chapter(chapter_id: str, provider: Optional[str] = N
     genre = chap_data["genre"]
     chapter_idx = chap_data["chapter_index"]
 
-    # 1. Lọc từ điển thực thể liên quan
+    # 1. Lấy thông tin Story Bible và hồ sơ nhân vật (Non-spoil Context)
+    novel_ctx = await get_novel_context(novel_id)
+    novel_characters = novel_ctx.get("characters", [])
+    world_setting = novel_ctx.get("world_setting", "")
+    default_pronoun_pair = novel_ctx.get("default_pronoun_pair", "tôi - cậu")
+
+    # 2. Lọc từ điển thực thể liên quan
     glossary_items = await get_relevant_glossary(novel_id, original_text)
 
-    # 2. Lấy bối cảnh chương trước đó nếu có
+    # 3. Lấy bối cảnh chương trước đó nếu có
     context_summary = None
     if chapter_idx > 1:
         async with await get_db_connection() as conn:
@@ -59,38 +66,43 @@ async def process_translate_chapter(chapter_id: str, provider: Optional[str] = N
                     tail = prev_text[-500:] if len(prev_text) > 500 else prev_text
                     context_summary = f"Chương trước ({prev_chap['translated_title']}) kết thúc với đoạn:\n\"{tail.strip()}\""
 
-    # 3. Tạo Prompt
+    # 4. Tạo Prompt với ngữ cảnh thế giới và hồ sơ nhân vật
     system_prompt = build_system_prompt(
         genre=genre,
         source_lang=source_lang,
         glossary_items=glossary_items,
-        context_summary=context_summary
+        context_summary=context_summary,
+        story_characters=novel_characters,
+        world_setting=world_setting,
+        default_pronouns=default_pronoun_pair
     )
-    user_payload = build_translation_payload(original_title, original_text)
 
-    # 4. Gọi LLM Router (tự động xoay key, retry, fallback)
-    success, result_text, meta = await llm_router.translate(
+    # 5. Dịch tiêu đề riêng biệt để bảo đảm 100% không bị lẫn câu đầu của truyện vào tiêu đề
+    translated_title = await llm_router.translate_single_line(original_title)
+    if not translated_title:
+        translated_title = original_title
+
+    # 6. Gọi LLM Router dịch toàn bộ nội dung chương kèm Story Bible hậu kỳ
+    success, translated_content, meta = await llm_router.translate(
         system_prompt=system_prompt,
-        user_content=user_payload,
+        user_content=original_text,
         provider=provider,
-        model=model
+        model=model,
+        glossary_items=glossary_items,
+        novel_characters=novel_characters,
+        pronoun_pair=default_pronoun_pair
     )
 
     if not success:
         async with await get_db_connection() as conn:
             await conn.execute(
                 "UPDATE chapters SET status = 'error', error_message = ? WHERE id = ?",
-                (result_text, chapter_id)
+                (translated_content, chapter_id)
             )
             await conn.commit()
-        return {"success": False, "error": result_text}
+        return {"success": False, "error": translated_content}
 
-    # Tách tiêu đề dịch và nội dung dịch
-    lines = result_text.strip().split("\n")
-    translated_title = lines[0].replace("Tiêu đề:", "").replace("Tiêu đề chương:", "").strip()
-    translated_content = "\n".join(lines[1:]).strip() if len(lines) > 1 else result_text.strip()
-
-    # Lưu kết quả vào database
+    # Lưu kết quả hoàn chỉnh vào database
     async with await get_db_connection() as conn:
         await conn.execute("""
             UPDATE chapters 

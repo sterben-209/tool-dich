@@ -1,4 +1,4 @@
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Any
 
 GENRE_INSTRUCTIONS = {
     "xianxia": """
@@ -29,15 +29,30 @@ BẠN ĐANG DỊCH THỂ LOẠI: TÂY PHƯƠNG HUYỀN HUYỄN / DỊ GIỚI / M
   + Giữ nguyên tên nhân vật theo phiên âm Latin hoặc tên gốc (như Arthur, Elena, Roland), không Hán Việt hóa tên phương Tây.
 """,
     "lightnovel": """
-BẠN ĐANG DỊCH THỂ LOẠI: LIGHT NOVEL NHẬT BẢN / ISEKAI / ROMCOM.
-- Phong cách: Hài hước, thanh xuân, cảm xúc tươi sáng, giàu độc thoại nội tâm.
+BẠN ĐANG DỊCH THỂ LOẠI: LIGHT NOVEL NHẬT BẢN / ISEKAI / ROMCOM / HỌC ĐƯỜNG.
+- Phong cách: Hài hước, thanh xuân, cảm xúc tươi sáng, giàu độc thoại nội tâm và đối thoại tự nhiên.
+- Xử lý đại từ nhân xưng ("you", "I") theo giới tính và quan hệ nhân vật:
+  + Nam nói với Nữ cùng lớp: "Tôi - Cậu", "Tớ - Cậu" (TUYỆT ĐỐI KHÔNG gọi bạn nữ là "anh").
+  + Nữ nói với Nam cùng lớp: "Tôi - Cậu" (lạnh lùng/giữ khoảng cách) hoặc "Cậu - Tớ" (thân thiện).
+  + Học sinh nói với Thầy/Cô: "Em / Tôi - Thầy / Cô" (Sensei).
 - Xử lý kính ngữ tiếng Nhật khéo léo sang tiếng Việt tự nhiên:
-  + '-san': Anh / Chị / Cậu.
-  + '-kun': Cậu / Cậu bé / Em.
-  + '-chan': Bé / Nhóc / Cậu (với bạn thân nữ).
+  + '-san': Anh / Chị / Cậu / Bạn.
+  + '-kun': Cậu / Em (nam).
+  + '-chan': Bé / Nhóc / Cậu (nữ).
   + '-sama': Đại nhân / Ngài / Tiểu thư.
-  + '-sensei': Thầy / Cô / Bác sĩ.
+  + '-sensei': Thầy / Cô / Giáo viên.
   + '-senpai': Tiền bối / Anh / Chị khóa trên.
+- Chuẩn hóa từ mượn hiện đại (Tuyệt đối không dịch diễn giải từ điển ngô nghê):
+  + 'compass' -> 'compa' (dụng cụ học tập, TUYỆT ĐỐI KHÔNG dịch thành 'thước xoay' hay 'la bàn toán học').
+  + 'sofa' -> 'ghế sofa'.
+  + 'balcony' -> 'ban công'.
+  + 'tie / cravat' -> 'cà vạt'.
+- Phân biệt từ đa nghĩa theo ngữ cảnh:
+  + 'position' = 'thứ hạng / vị thế' (trong trường học, cuộc thi), 'lập trường' (trong tranh luận), 'vị trí' (không gian). KHÔNG dịch bừa thành 'địa vị'.
+  + 'status' = 'thân phận' (học sinh/con người), 'trạng thái / tình hình' (điểm số/sức khỏe), 'thứ bậc' (xã hội).
+- Tác phẩm kinh điển & chú thích:
+  + Dịch tên tác phẩm theo danh xưng tiếng Việt phổ biến (Ví dụ: 'Gakumon no Susume' -> 'Khuyến Học').
+  + Kèm theo chú thích ngắn gọn trong ngoặc đơn hoặc ngoặc vuông để độc giả hiểu rõ ý đồ tác giả: Ví dụ 'Khuyến Học' [Chú thích: Tác phẩm nổi tiếng của Fukuzawa Yukichi].
 """
 }
 
@@ -46,7 +61,10 @@ def build_system_prompt(
     genre: str = "xianxia",
     source_lang: str = "zh",
     glossary_items: Optional[List[Dict[str, str]]] = None,
-    context_summary: Optional[str] = None
+    context_summary: Optional[str] = None,
+    story_characters: Optional[List[Dict[str, Any]]] = None,
+    world_setting: Optional[str] = None,
+    default_pronouns: Optional[str] = None
 ) -> str:
     """Xây dựng System Prompt tối ưu hóa cho từng thể loại và ngữ cảnh"""
     genre_guide = GENRE_INSTRUCTIONS.get(genre, GENRE_INSTRUCTIONS["xianxia"])
@@ -66,7 +84,25 @@ NGUYÊN TẮC DỊCH THUẬT VÀNG:
 1. Dịch trọn vẹn 100% nội dung, không được tóm tắt, không lược bỏ bất kỳ câu thoại, đoạn miêu tả hay từ ngữ nào.
 2. Dịch theo ngữ cảnh và hàm ý văn hóa, không dịch thô word-by-word. Giữ nhịp điệu hồi hộp, kịch tính trong các cảnh chiến đấu và sâu lắng trong cảnh miêu tả tâm lý.
 3. Chia đoạn rõ ràng, định dạng chuẩn văn học tiểu thuyết.
+4. ĐẢM BẢO ĐÚNG GIỚI TÍNH TRONG LỜI THOẠI: Chú ý ai đang nói chuyện với ai để xưng hô chuẩn mực (không gọi bạn nữ là 'anh', không gọi thầy cô là 'bạn').
+5. GIỮ TỪ MƯỢN HIỆN ĐẠI TỰ NHIÊN: Dùng 'compa', 'sofa', 'ban công', 'cà vạt' thay vì dịch giải nghĩa từ điển cứng nhắc.
+6. ĐÍNH KÈM CHÚ THÍCH DỊCH GIẢ: Với các tên tác phẩm văn học, điển tích lịch sử, triết học (như Gakumon no Susume, Binh Pháp Tôn Tử...), ghi đúng tên tiếng Việt và mở ngoặc chú thích ngắn gọn ngữ cảnh.
 """
+
+    if world_setting:
+        prompt += f"\n### BỐI CẢNH THẾ GIỚI & KHÔNG GIAN:\n{world_setting}\n"
+
+    if default_pronouns:
+        prompt += f"\n### CẶP ĐẠI TỪ XƯNG HÔ CHỦ ĐẠO:\nƯu tiên xưng hô: '{default_pronouns}' giữa các nhân vật cùng trang lứa/ngang hàng.\n"
+
+    if story_characters:
+        females = [c["name"] for c in story_characters if c.get("gender") == "female"]
+        males = [c["name"] for c in story_characters if c.get("gender") == "male"]
+        prompt += "\n### HỒ SƠ NHÂN VẬT & GIỚI TÍNH (STORY BIBLE):\n"
+        if females:
+            prompt += f"- Nhân vật NỮ (chú ý xưng hô, tuyệt đối không gọi là 'anh'): {', '.join(females)}\n"
+        if males:
+            prompt += f"- Nhân vật NAM: {', '.join(males)}\n"
 
     if glossary_items:
         prompt += "\n### DANH MỤC THUẬT NGỮ & TÊN RIÊNG BẮT BUỘC (GLOSSARY ENFORCEMENT):\n"

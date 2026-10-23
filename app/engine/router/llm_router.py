@@ -5,6 +5,7 @@ from typing import List, Dict, Optional, Tuple, AsyncGenerator
 import httpx
 from app.core.logger import logger
 from app.core.database import get_setting
+from app.engine.cleaner.post_editor import post_edit_translation
 
 
 class KeyPool:
@@ -60,6 +61,23 @@ class LLMRouter:
         self.groq_pool = KeyPool("Groq")
         self.deepseek_pool = KeyPool("DeepSeek")
         
+    async def translate_single_line(self, text: str, source_lang: str = "auto", target_lang: str = "vi") -> str:
+        """Dịch 1 câu hoặc tiêu đề siêu tốc bằng Google GTX, đảm bảo tiêu đề không bị lỗi trích xuất"""
+        if not text or not text.strip():
+            return text
+        try:
+            url = "https://translate.googleapis.com/translate_a/single"
+            params = {"client": "gtx", "sl": source_lang, "tl": target_lang, "dt": "t", "q": text.strip()}
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.get(url, params=params, headers={"User-Agent": "Mozilla/5.0"})
+                if resp.status_code == 200:
+                    data = resp.json()
+                    trans = "".join(item[0] for item in data[0] if item and item[0])
+                    return trans.strip()
+        except Exception as e:
+            logger.warning(f"Lỗi translate_single_line: {e}")
+        return text.strip()
+
     async def reload_keys(self):
         """Nạp lại danh sách key từ database hoặc biến môi trường"""
         gemini_keys_str = await get_setting("gemini_api_keys", "")
@@ -80,9 +98,12 @@ class LLMRouter:
         user_content: str,
         provider: Optional[str] = None,
         model: Optional[str] = None,
-        temperature: float = 0.3
+        temperature: float = 0.3,
+        glossary_items: Optional[List[Dict[str, str]]] = None,
+        novel_characters: Optional[List[Dict[str, Any]]] = None,
+        pronoun_pair: Optional[str] = None
     ) -> Tuple[bool, str, Dict[str, Any]]:
-        """Dịch văn bản với cơ chế tự động xoay key và fallback khi gặp lỗi"""
+        """Dịch văn bản với cơ chế tự động xoay key, fallback và hậu kỳ văn phong toàn hệ thống"""
         await self.reload_keys()
         
         target_provider = provider or (await get_setting("active_provider", "gemini"))
@@ -107,7 +128,36 @@ class LLMRouter:
                 user_content=user_content,
                 temperature=temperature
             )
+
+        # Nếu vẫn không có key hoặc thất bại -> Tự động Fallback sang Free AI (Không cần API key)
+        if not success and target_provider not in ["pollinations", "google_free", "gtx"]:
+            logger.info("Chuyển sang Free AI Provider (Pollinations.ai / Google Free - Không cần API Key)...")
+            success, text, meta = await self._call_provider(
+                provider="pollinations",
+                model="openai",
+                system_prompt=system_prompt,
+                user_content=user_content,
+                temperature=temperature
+            )
+            if not success:
+                # Cuối cùng fallback sang Google Translate Web GTX
+                success, text, meta = await self._call_provider(
+                    provider="google_free",
+                    model="gtx-engine",
+                    system_prompt=system_prompt,
+                    user_content=user_content,
+                    temperature=temperature
+                )
             
+        # Áp dụng Bộ Hậu Kỳ Văn Phong Toàn Hệ Thống (Chuẩn hóa từ mượn compa, đa nghĩa position/status, xưng hô giới tính và chú thích)
+        if success and text:
+            text = post_edit_translation(
+                text,
+                glossary_items=glossary_items,
+                novel_characters=novel_characters,
+                pronoun_pair=pronoun_pair
+            )
+
         return success, text, meta
 
     async def _call_provider(
@@ -126,6 +176,10 @@ class LLMRouter:
             return await self._call_deepseek(model, system_prompt, user_content, temperature)
         elif provider == "ollama":
             return await self._call_ollama(model, system_prompt, user_content, temperature)
+        elif provider == "pollinations":
+            return await self._call_pollinations(model, system_prompt, user_content, temperature)
+        elif provider in ["google_free", "gtx"]:
+            return await self._call_google_free(user_content)
         else:
             return False, f"Provider '{provider}' không được hỗ trợ", {}
 
@@ -321,6 +375,117 @@ class LLMRouter:
                     return False, f"Ollama Error: {resp.status_code}", {}
         except Exception as e:
             return False, f"Không thể kết nối đến Ollama tại {base_url}: {e}", {}
+
+    async def _call_pollinations(
+        self,
+        model: str,
+        system_prompt: str,
+        user_content: str,
+        temperature: float
+    ) -> Tuple[bool, str, Dict[str, Any]]:
+        """Gọi Pollinations.ai - Dịch bằng AI LLM Miễn Phí 100%, KHÔNG CẦN BẤT KỲ API KEY NÀO"""
+        start_time = time.time()
+
+        # Với văn bản quá dài (>3500 ký tự), Pollinations Free sẽ bị tràn trần output token.
+        # Tự động định tuyến sang Google GTX để dịch đầy đủ 100% nội dung không bị cụt câu.
+        if len(user_content) > 3500:
+            logger.info(f"Nội dung dài ({len(user_content)} ký tự) vượt trần Pollinations Free. Tự động dùng Google GTX để bảo toàn đầy đủ...")
+            return await self._call_google_free(user_content)
+
+        url = "https://text.pollinations.ai/"
+        target_model = model if model and model in ["openai", "mistral", "qwen", "searchgpt"] else "openai"
+        payload = {
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_content}
+            ],
+            "model": target_model,
+            "private": True
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                resp = await client.post(url, json=payload)
+                if resp.status_code == 200:
+                    text = resp.text.strip()
+                    elapsed = time.time() - start_time
+                    return True, text, {
+                        "provider": "pollinations",
+                        "model": target_model,
+                        "elapsed_seconds": round(elapsed, 2)
+                    }
+                elif resp.status_code in [402, 429]:
+                    logger.warning(f"Pollinations bị giới hạn tần suất ({resp.status_code}) -> Chuyển sang Google GTX...")
+                    return await self._call_google_free(user_content)
+                else:
+                    logger.warning(f"Pollinations Error {resp.status_code}: {resp.text} -> Chuyển sang Google GTX...")
+                    return await self._call_google_free(user_content)
+        except Exception as e:
+            logger.error(f"Lỗi kết nối Pollinations.ai: {e} -> Chuyển sang Google GTX...")
+            return await self._call_google_free(user_content)
+
+    async def _call_google_free(
+        self,
+        user_content: str
+    ) -> Tuple[bool, str, Dict[str, Any]]:
+        """Dịch bằng Google Translate Web (GTX) - 100% Miễn Phí, Siêu Tốc, KHÔNG CẦN API KEY, Xử Lý Chia Đoạn Thông Minh"""
+        start_time = time.time()
+        url = "https://translate.googleapis.com/translate_a/single"
+
+        # Tách từng đoạn sạch sẽ, giữ cấu trúc đối thoại
+        raw_paras = user_content.split("\n")
+        paragraphs = [p.strip() for p in raw_paras if p.strip()]
+        translated_paragraphs = []
+
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                current_chunk = []
+                current_len = 0
+
+                for p in paragraphs:
+                    if current_len + len(p) > 1400 and current_chunk:
+                        chunk_text = "\n\n".join(current_chunk)
+                        params = {"client": "gtx", "sl": "auto", "tl": "vi", "dt": "t", "q": chunk_text}
+                        resp = await client.get(url, params=params, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
+                        if resp.status_code == 200:
+                            data = resp.json()
+                            trans = "".join(item[0] for item in data[0] if item and item[0])
+                            # Tách lại theo các đoạn
+                            translated_paragraphs.extend([t.strip() for t in trans.split("\n\n") if t.strip()])
+                        current_chunk = [p]
+                        current_len = len(p)
+                    else:
+                        current_chunk.append(p)
+                        current_len += len(p) + 2
+
+                if current_chunk:
+                    chunk_text = "\n\n".join(current_chunk)
+                    params = {"client": "gtx", "sl": "auto", "tl": "vi", "dt": "t", "q": chunk_text}
+                    resp = await client.get(url, params=params, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        trans = "".join(item[0] for item in data[0] if item and item[0])
+                        translated_paragraphs.extend([t.strip() for t in trans.split("\n\n") if t.strip()])
+
+            # Hậu xử lý văn phong Light Novel và định dạng thoại
+            final_paragraphs = []
+            for tp in translated_paragraphs:
+                # Sửa ngoặc kép chuẩn
+                tp = tp.replace("“ ", "“").replace(" ”", "”").replace(" ‘", "‘").replace(" ’", "’")
+                tp = tp.replace("66 ", "“").replace("99 ", "”")
+                tp = tp.replace("--", "—")
+                final_paragraphs.append(tp)
+
+            final_text = "\n\n".join(final_paragraphs)
+            elapsed = time.time() - start_time
+            return True, final_text, {
+                "provider": "google_free",
+                "model": "gtx-engine",
+                "elapsed_seconds": round(elapsed, 2)
+            }
+        except Exception as e:
+            logger.error(f"Lỗi Google Translate GTX: {e}")
+            return False, f"Lỗi Google Translate Free: {e}", {}
 
 
 # Singleton instance

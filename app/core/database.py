@@ -4,11 +4,25 @@ from app.core.config import DB_PATH
 from app.core.logger import logger
 
 
-async def get_db_connection() -> aiosqlite.Connection:
+class DBConnectionContext:
+    def __init__(self, conn: aiosqlite.Connection):
+        self.conn = conn
+
+    async def __aenter__(self) -> aiosqlite.Connection:
+        return self.conn
+
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        await self.conn.close()
+
+    def __getattr__(self, item):
+        return getattr(self.conn, item)
+
+
+async def get_db_connection() -> DBConnectionContext:
     conn = await aiosqlite.connect(DB_PATH)
     conn.row_factory = aiosqlite.Row
     await conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+    return DBConnectionContext(conn)
 
 
 async def init_db() -> None:
@@ -61,7 +75,38 @@ async def init_db() -> None:
             value TEXT NOT NULL,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
+
+        CREATE TABLE IF NOT EXISTS novel_characters (
+            id TEXT PRIMARY KEY,
+            novel_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            aliases TEXT DEFAULT '',
+            gender TEXT DEFAULT 'unknown',
+            role TEXT DEFAULT '',
+            pronoun_self TEXT DEFAULT 'tôi',
+            pronoun_other TEXT DEFAULT 'cậu',
+            notes TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(novel_id) REFERENCES novels(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS entity_annotations (
+            term TEXT PRIMARY KEY,
+            vietnamese_title TEXT NOT NULL,
+            annotation TEXT NOT NULL,
+            source TEXT DEFAULT 'wikipedia',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
         """)
+
+        # Kiểm tra và thêm cột mới vào bảng novels nếu chưa có
+        async with conn.execute("PRAGMA table_info(novels)") as cursor:
+            existing_cols = [row["name"] for row in await cursor.fetchall()]
+            if "world_setting" not in existing_cols:
+                await conn.execute("ALTER TABLE novels ADD COLUMN world_setting TEXT DEFAULT ''")
+            if "default_pronoun_pair" not in existing_cols:
+                await conn.execute("ALTER TABLE novels ADD COLUMN default_pronoun_pair TEXT DEFAULT 'tôi - cậu'")
+
         await conn.commit()
     logger.info("Khởi tạo cơ sở dữ liệu thành công.")
 

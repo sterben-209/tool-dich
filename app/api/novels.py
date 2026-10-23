@@ -9,6 +9,15 @@ from app.core.logger import logger
 from app.core.config import UPLOAD_DIR
 from app.engine.parser.txt_parser import detect_and_decode, split_into_chapters
 from app.engine.parser.pdf_parser import parse_pdf_file
+from app.engine.parser.epub_parser import parse_epub_file
+from app.engine.cleaner.story_bible import (
+    scan_and_enrich_story_bible,
+    get_novel_context,
+    add_or_update_character,
+    delete_character,
+    update_novel_context
+)
+from app.engine.cleaner.entity_annotator import lookup_or_annotate_entity, save_annotation
 
 router = APIRouter(prefix="/api/novels", tags=["Novels"])
 
@@ -16,6 +25,26 @@ router = APIRouter(prefix="/api/novels", tags=["Novels"])
 class ChapterUpdatePayload(BaseModel):
     translated_title: Optional[str] = None
     translated_text: Optional[str] = None
+
+
+class CharacterPayload(BaseModel):
+    name: str
+    gender: Optional[str] = "unknown"
+    aliases: Optional[str] = ""
+    role: Optional[str] = ""
+    pronoun_self: Optional[str] = "tôi"
+    pronoun_other: Optional[str] = "cậu"
+    notes: Optional[str] = ""
+
+
+class StoryBibleSettingsPayload(BaseModel):
+    genre: Optional[str] = None
+    world_setting: Optional[str] = None
+    default_pronoun_pair: Optional[str] = None
+
+
+class EntityLookupPayload(BaseModel):
+    term: str
 
 
 @router.post("/upload")
@@ -43,6 +72,15 @@ async def upload_novel(
         chapters_raw = split_into_chapters(decoded_text)
     elif ext == ".pdf":
         chapters_raw = parse_pdf_file(file_bytes)
+    elif ext == ".epub":
+        chapters_raw, epub_meta = parse_epub_file(file_bytes)
+        if not title and epub_meta.get("title"):
+            novel_title = epub_meta["title"]
+        if not author and epub_meta.get("author"):
+            author = epub_meta["author"]
+        if epub_meta.get("language") in ["zh", "ja", "en"]:
+            source_lang = epub_meta["language"]
+        logger.info(f"File EPUB bóc tách thành công: {len(chapters_raw)} chương.")
     else:
         # Fallback thử decode như text
         decoded_text, _ = detect_and_decode(file_bytes)
@@ -75,6 +113,12 @@ async def upload_novel(
             )
             
         await conn.commit()
+
+    # Tự động khởi tạo Story Bible (hồ sơ nhân vật & xưng hô ban đầu)
+    try:
+        await scan_and_enrich_story_bible(novel_id)
+    except Exception as e:
+        logger.warning(f"Lỗi scan Story Bible ban đầu: {e}")
         
     return {
         "success": True,
@@ -169,3 +213,75 @@ async def delete_novel(novel_id: str):
         await conn.execute("DELETE FROM novels WHERE id = ?", (novel_id,))
         await conn.commit()
     return {"success": True, "message": "Đã xóa truyện thành công."}
+
+
+# ==============================================================================
+# STORY BIBLE & CONTEXT MANAGEMENT ENDPOINTS
+# ==============================================================================
+
+@router.get("/{novel_id}/story-bible")
+async def api_get_story_bible(novel_id: str):
+    """Lấy thông tin Story Bible (Hồ sơ thế giới, nhân vật và xưng hô)"""
+    ctx = await get_novel_context(novel_id)
+    if not ctx:
+        raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
+    return {"success": True, "data": ctx}
+
+
+@router.post("/{novel_id}/story-bible/scan")
+async def api_scan_story_bible(novel_id: str):
+    """Kích hoạt quét sâu các chương để tự động phát hiện nhân vật và giới tính"""
+    res = await scan_and_enrich_story_bible(novel_id)
+    return {"success": True, "data": res}
+
+
+@router.post("/{novel_id}/story-bible/character")
+async def api_add_character(novel_id: str, payload: CharacterPayload):
+    """Thêm hoặc sửa một nhân vật trong Story Bible"""
+    saved = await add_or_update_character(
+        novel_id=novel_id,
+        name=payload.name,
+        gender=payload.gender or "unknown",
+        aliases=payload.aliases or "",
+        role=payload.role or "",
+        pronoun_self=payload.pronoun_self or "tôi",
+        pronoun_other=payload.pronoun_other or "cậu",
+        notes=payload.notes or ""
+    )
+    return {"success": True, "data": saved}
+
+
+@router.delete("/{novel_id}/story-bible/character/{char_id}")
+async def api_delete_character(novel_id: str, char_id: str):
+    """Xóa nhân vật khỏi Story Bible"""
+    success = await delete_character(char_id)
+    return {"success": success}
+
+
+@router.put("/{novel_id}/story-bible/settings")
+async def api_update_story_bible_settings(novel_id: str, payload: StoryBibleSettingsPayload):
+    """Cập nhật thể loại, bối cảnh thế giới và cặp xưng hô chủ đạo"""
+    await update_novel_context(
+        novel_id=novel_id,
+        genre=payload.genre,
+        world_setting=payload.world_setting,
+        default_pronoun_pair=payload.default_pronoun_pair
+    )
+    return {"success": True, "message": "Đã cập nhật bối cảnh Story Bible."}
+
+
+@router.post("/entity-lookup")
+async def api_entity_lookup(payload: EntityLookupPayload):
+    """Tra cứu trực tiếp thực thể văn hóa / danh tác qua Wikipedia và cache SQLite"""
+    res = await lookup_or_annotate_entity(payload.term)
+    if not res:
+        return {"success": False, "message": f"Không tìm thấy thông tin cho '{payload.term}'"}
+    vi_title, annotation = res
+    return {
+        "success": True,
+        "data": {
+            "term": payload.term,
+            "vietnamese_title": vi_title,
+            "annotation": annotation
+        }
+    }
