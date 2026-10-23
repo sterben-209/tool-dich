@@ -69,7 +69,28 @@ Giải quyết dứt điểm các bài toán về chất lượng dịch thuật
 
 ---
 
-## 3. DANH SÁCH CÔNG VIỆC TIẾP THEO CHO NGÀY MAI (NEXT STEPS)
+## 3. CÂU HỎI & VẤN ĐỀ TRỌNG TÂM CHO NGÀY MAI (USER'S AGENDA)
+
+> [!IMPORTANT]
+> **CÂU HỎI CỦA BẠN: VẤN ĐỀ BỘ NHỚ (MEMORY ARCHITECTURE)**  
+> Đã được lưu lại làm **Nhiệm vụ Ưu tiên Số 1** ngay khi mở đầu phiên làm việc ngày mai.
+
+### 4 Khía Cạnh Cụ Thể Của "Vấn Đề Bộ Nhớ" Sẽ Được Mổ Xẻ Và Giải Quyết:
+1. **Bộ Nhớ Ngữ Cảnh Dài Hạn (Long-term Context Memory / Rolling Narrative Summary):**
+   - *Vấn đề:* Khi dịch đến chương 50 hoặc 100, làm sao để AI vẫn "nhớ" được các sự kiện, bí mật, biến cố then chốt từ chương 1 mà không bị tràn giới hạn Token (Context Window Limit)?
+   - *Hướng giải quyết:* Cơ chế Tóm tắt luân chuyển (Rolling Summary Buffer) + Bộ nhớ thực thể ngữ cảnh (Entity Context Memory) tích hợp thẳng vào SQLite.
+2. **Bộ Nhớ Trạng Thái Nhân Vật Tiến Trình (Stateful Story Bible):**
+   - *Vấn đề:* Quan hệ và đại từ xưng hô thay đổi theo diễn biến truyện (ví dụ: ban đầu là người lạ xưng "tôi - cô", sau thành đồng đội xưng "cậu - tớ", hoặc tu vi cảnh giới thăng cấp, thay đổi chức vị).
+   - *Hướng giải quyết:* Cho phép Story Bible cập nhật trạng thái theo mốc chương (Chapter Milestones).
+3. **Bộ Nhớ Phần Cứng & RAM (System Memory & RAM Leak Prevention):**
+   - *Vấn đề:* Khi dịch hàng loạt (Batch Translation) hàng trăm chương truyện lớn, đảm bảo tiến trình Python trên Arch Linux không bị phình RAM hay nghẽn bộ nhớ.
+   - *Hướng giải quyết:* Thu dọn rác tường minh (`gc.collect()`), tối ưu luồng cursor database và bộ nhớ đệm HTTP.
+4. **Bộ Nhớ Đệm Dịch Thuật (Translation Memory - TM):**
+   - *Vấn đề:* Tái sử dụng các đoạn dịch lặp lại hoặc các câu cố định để tăng tốc độ và tiết kiệm request.
+
+---
+
+## 4. DANH SÁCH CÔNG VIỆC KỸ THUẬT TIẾP THEO (BACKLOG)
 
 Khi tiếp tục vào ngày mai, bạn có thể chọn làm các hạng mục sau:
 
