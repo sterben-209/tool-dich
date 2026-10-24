@@ -565,13 +565,13 @@ def post_edit_translation(
     pronoun_pair: Optional[str] = "tôi - cậu"
 ) -> str:
     """
-    Hàm tổng điều phối Hậu Kỳ Văn Phong Toàn Hệ Thống.
+    Hàm tổng điều phối Hậu Kỳ Văn Phong Mô Phỏng Não Bộ Dịch Giả Con Người (5 Giai Đoạn).
     Được gọi tự động sau mỗi lượt dịch của bất kỳ engine nào (Google, DeepL, Pollinations, Gemini).
     """
     if not text:
         return ""
 
-    # 0. Làm sạch ký tự vô hình từ OCR / định dạng web (Zero-Width Spaces, NBSP, BOM)
+    # GIAI ĐOẠN 1: TIỀN XỬ LÝ & LÀM SẠCH KÝ TỰ VÔ HÌNH (PRE-PROCESSING)
     text = (
         text.replace('\u200b', '')
             .replace('\u200c', '')
@@ -580,7 +580,6 @@ def post_edit_translation(
             .replace('\xa0', ' ')
     )
 
-    # 0.1 Loại bỏ JSON rác / thinking reasoning leak nếu lọt qua LLM
     if text.strip().startswith("{") and ('"role":' in text or '"reasoning":' in text):
         try:
             parsed = json.loads(text.strip())
@@ -589,36 +588,39 @@ def post_edit_translation(
         except Exception:
             pass
 
-    # Trích xuất danh sách nhân vật nữ động từ Story Bible nếu có
     female_names = []
     if novel_characters:
         female_names = [c["name"] for c in novel_characters if c.get("gender") == "female"]
 
-    # 1. Sửa danh xưng dính chữ tiếng Nhật (Horikitasan -> Horikita-san)
+    # GIAI ĐOẠN 2: ĐỒNG BỘ THỰC THỂ & XƯNG HÔ (PERSONA & HONORIFIC BINDING)
+    # 2.1 Sửa danh xưng dính chữ tiếng Nhật (Horikitasan -> Horikita-san)
     text = refiner_fix_japanese_suffixes(text)
 
-    # 2. Sửa từ mượn, thành ngữ và từ đa nghĩa
-    text = refiner_clean_loanwords_and_polysemy(text)
-
-    # 2.1 Chuẩn hóa ngôi kể (Narrative POV Harmonization: chống loạn 'anh ta' vs 'tôi')
-    text = harmonize_narrative_pov(text)
-
-    # 2.2 Làm mượt câu văn tiếng Việt (De-passive & Flow Smoothing)
-    text = smooth_vietnamese_flow(text)
-
-    # 3. Sửa lỗi đại từ nhân xưng giới tính trong đối thoại dựa theo Story Bible
+    # 2.2 Sửa lỗi đại từ nhân xưng giới tính trong đối thoại dựa theo Story Bible
     text = refiner_fix_dialogue_pronoun_gender(text, female_names=female_names, pronoun_pair=pronoun_pair)
 
-    # 4. Đồng bộ hóa đại từ trong hội thoại (cậu vs bạn)
+    # 2.3 Đồng bộ hóa đại từ trong hội thoại bạn bè (cậu vs bạn)
     text = refiner_harmonize_dialogue_pronouns(text, pronoun_pair=pronoun_pair)
 
-    # 5. Ghép các lời dẫn thoại bị rớt dòng
+    # GIAI ĐOẠN 3: THOÁT Ý NGHĨA HÌNH TƯỢNG (DE-VERBALIZATION & IDIOMATIC POLISH)
+    # Sửa từ mượn, thành ngữ, từ đa nghĩa và biểu đạt kịch tính Light Novel / Tiên Hiệp
+    text = refiner_clean_loanwords_and_polysemy(text)
+
+    # GIAI ĐOẠN 4: ĐỒNG BỘ NGÔI KỂ CHỦ ĐẠO (POV HARMONIZATION)
+    # Khử triệt để lỗi loạn ngôi kể (lúc xưng 'tôi', lúc kể 'anh ta' trong cùng một dòng cảm giác)
+    text = harmonize_narrative_pov(text)
+
+    # GIAI ĐOẠN 5: GỌT GIŨA NHẠC ĐIỆU & THẨM ĐỊNH TOÀN VẸN (CADENCE & AUDIT)
+    # 5.1 Làm mượt câu văn tiếng Việt, khử cấu trúc bị động máy móc
+    text = smooth_vietnamese_flow(text)
+
+    # 5.2 Ghép các lời dẫn thoại bị rớt dòng
     text = refiner_merge_orphan_dialogue_tags(text)
 
-    # 6. Nhận diện tác phẩm kinh điển & gắn chú thích dịch giả qua Entity Annotator
+    # 5.3 Nhận diện tác phẩm kinh điển & gắn chú thích dịch giả qua Entity Annotator
     text = annotate_text_sync(text)
 
-    # 7. Bắt buộc áp dụng Từ Điển (Glossary Enforcement) nếu có
+    # 5.4 Bắt buộc áp dụng Từ Điển (Glossary Enforcement) nếu có
     if glossary_items:
         for item in glossary_items:
             orig = item.get("original_term", "")
@@ -627,7 +629,7 @@ def post_edit_translation(
                 pattern = re.compile(re.escape(orig), re.IGNORECASE)
                 text = pattern.sub(trans, text)
 
-    # 8. Khử từ lặp cơ học sau toàn bộ các khâu thế chỗ
+    # 5.5 Khử từ lặp cơ học sau toàn bộ các khâu thế chỗ
     text = deduplicate_consecutive_words(text)
 
     return text

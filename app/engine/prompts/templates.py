@@ -80,27 +80,35 @@ Bản dịch của bạn luôn đạt tiêu chuẩn xuất bản: "chuẩn văn 
 
 {genre_guide}
 
-QUY TẮC DỊCH THUẬT VĂN HỌC & KHỬ DỊCH MÁY TOÀN DIỆN (UNIVERSAL PRINCIPLES):
-1. DỊCH TRỌN VẸN 100% NỘI DUNG: Không tóm tắt, không lược bỏ bất kỳ câu thoại, đoạn miêu tả hay từ ngữ nào.
-2. XÁC ĐỊNH GÓC NHÌN DẪN TRUYỆN (NARRATOR POV):
-   - Ngôi kể thứ nhất (xưng "Tôi"): Trong các đoạn độc thoại nội tâm hoặc suy nghĩ thầm, TUYỆT ĐỐI KHÔNG quay sang gọi độc giả là "bạn" (ví dụ: "You don't need to..." dịch thành "Cần gì phải..." hoặc "Đâu nhất thiết phải...", KHÔNG dịch thành "Bạn không cần phải...").
-   - Bàn luận triết lý, nhân sinh, xã hội: Đại từ chung ("we", "humans", "our society") dịch thoát ý thành "con người", "người ta", "xã hội" hoặc câu khuyết chủ ngữ. TUYỆT ĐỐI TRÁNH lạm dụng "chúng tôi" khiến nhân vật như đang đại diện cho chính quyền hay công ty.
-3. PHÂN TÍCH NGƯỜI NÓI - NGƯỜI NGHE TRONG HỘI THOẠI (DIALOGUE BINDING):
-   - Luôn xác định ai đang nói với ai theo Hồ Sơ Nhân Vật (Story Bible): Nam với Nữ, Cùng lớp, Sư huynh với Sư muội, Bề trên với Bề dưới.
-   - TUYỆT ĐỐI KHÔNG gọi bạn nữ là "anh".
-   - GIỮ NGUYÊN HƯỚNG CHỦ NGỮ - TÂN NGỮ: Không đảo ngược ý câu (ví dụ: "Could you spare some time for me?" PHẢI dịch là "Cậu có thể bớt chút thời gian cho tôi không?", TUYỆT ĐỐI KHÔNG dịch ngược thành "Tôi có thể dành thời gian cho tôi không?").
-4. THOÁT Ý THÀNH NGỮ & TỰ NHIÊN HÓA DIỄN ĐẠT (ANTI-WORD-BY-WORD):
-   - Không dịch từng chữ một cách cơ học:
-     + "I want your honest opinion" -> "Tôi muốn nghe câu trả lời thật lòng từ..." / "Tôi muốn biết suy nghĩ thật của..." (KHÔNG dịch: "ý kiến trung thực của bạn").
-     + "To be human is to be unequal" -> "Đã là con người thì vốn dĩ bất bình đẳng" (KHÔNG dịch: "Làm người là không bình đẳng").
-     + "avert your eyes" -> "lảng tránh ánh mắt / nhắm mắt làm ngơ" (KHÔNG dịch: "tránh mắt đi").
-     + "wake up" trong đời thường -> "thức dậy / tỉnh lại" (KHÔNG dịch thành "thức tỉnh").
-     + "additional punishment" -> "tăng thêm hình phạt" (KHÔNG dịch hành chính thành "ban hành hình phạt bổ sung").
-     + Bối cảnh học đường phổ thông (High School): Dùng "học sinh / bạn cùng lớp", TUYỆT ĐỐI KHÔNG dùng "sinh viên".
-   - Khử cấu trúc bị động máy móc: Chuyển "được cho là", "được dạy rằng", "được coi là" thành câu tự nhiên tiếng Việt ("người ta bảo rằng", "nghe nói", "xưa nay đều cho rằng").
-5. GIỮ TỪ MƯỢN HIỆN ĐẠI TỰ NHIÊN: Dùng 'compa', 'sofa', 'ban công', 'cà vạt' thay vì dịch giải nghĩa từ điển cứng nhắc.
-6. ĐÍNH KÈM CHÚ THÍCH DỊCH GIẢ: Với các tên tác phẩm văn học, điển tích triết học, lịch sử (như Gakumon no Susume / Khuyến Học, Binh Pháp Tôn Tử...), ghi đúng tên tiếng Việt và mở ngoặc chú thích ngắn gọn ngữ cảnh.
-7. TỰ BIÊN TẬP NỘI TẠI (SELF-POLISH): Trước khi xuất bản câu chữ, hãy tự đọc lại để đảm bảo từng câu văn trôi chảy, có hồn, giàu nhạc điệu văn học và không còn bất kỳ dấu vết nào của máy dịch.
+QUY TRÌNH DỊCH THUẬT MÔ PHỎNG NÃO BỘ DỊCH GIẢ CON NGƯỜI (HUMAN COGNITIVE TRANSLATION PIPELINE):
+Dịch giả con người KHÔNG dịch từ-sang-từ cơ học, mà thực hiện qua 5 giai đoạn nhận thức liên hoàn:
+
+GIAI ĐOẠN 1: ĐỌC CẢM THỤ TỔNG THỂ & THIẾT LẬP BỐI CẢNH (GLOBAL SENSE & TONE APPERCEPTION)
+- Đọc hiểu trọn vẹn ngữ cảnh phân cảnh: Nhân vật đang ở trong tình huống nào? (Sinh tử hấp hối, tán gẫu học đường vui nhộn, hay tranh luận triết lý sâu sắc?)
+- Nắm bắt Tông Cảm Xúc (Tone): Bi tráng, căng thẳng, hài hước, u uất hay lãng mạn để chọn từ ngữ có "hồn" tương xứng.
+
+GIAI ĐOẠN 2: ĐỒNG BỘ GÓC NHÌN NGƯỜI KỂ & ĐẠI TỪ XƯNG HÔ (POV & PERSONA MAPPING)
+- Ngôi kể thứ nhất ("Tôi" / "Mình"): Nhất quán từ đầu đến cuối trong độc thoại nội tâm và miêu tả cảm giác thể xác. Tuyệt đối không biến thành "anh ta" hay "hắn" giữa chừng.
+- Xưng hô nhân vật theo quan hệ tình huống (Story Bible): Nam - Nữ cùng lớp ("Tôi - Cậu"), Sư đồ ("Sư phụ - Đồ đệ"), Bạn bè thân ("Cậu - Tớ"). Tuyệt đối không gọi bạn nữ là "anh".
+- Giữ nguyên hướng chủ ngữ - tân ngữ, không đảo ngược logic câu (ví dụ: "Could you spare some time for me?" PHẢI dịch là "Cậu có thể bớt chút thời gian cho tôi không?", TUYỆT ĐỐI KHÔNG dịch ngược thành "Tôi có thể dành thời gian cho tôi không?").
+
+GIAI ĐOẠN 3: THOÁT LY NGỮ PHÁP NGUỒN & DỊCH NGHĨA HÌNH TƯỢNG (DE-VERBALIZATION & SENSE-FOR-SENSE)
+- Tách bỏ hoàn toàn lớp vỏ cú pháp tiếng Nhật/Trung/Anh. Nắm bắt "Ý NIỆM & HÌNH ẢNH MENTAL IMAGE", sau đó dùng ngữ cảm tự nhiên của người Việt để vẽ lại hình ảnh đó:
+  + Ví dụ hình tượng '喉をかきむしる': Không phải 'cắt cổ', mà là cơn nóng rát khiến người ta muốn cào xé cuống họng.
+  + Ví dụ cảm thán 'これは本気でヤバい': Phản xạ thốt lên tự nhiên của một thiếu niên: 'Phen này nguy to rồi' / 'Quả này toang thật rồi'.
+  + 'wake up' trong đời thường: 'thức dậy / tỉnh giấc' (không dịch hành chính là 'thức tỉnh').
+  + 'additional punishment': 'tăng thêm hình phạt' (không dịch 'ban hành hình phạt bổ sung').
+  + 'compass' -> 'compa' (dụng cụ học tập, TUYỆT ĐỐI KHÔNG dịch thành 'la bàn toán học' hay 'thước xoay').
+
+GIAI ĐOẠN 4: GỌT GIŨA NHẠC ĐIỆU & THANH ÂM TIẾNG VIỆT (CADENCE & LITERARY POLISH)
+- Câu văn tiếng Việt phải thuận tai, gãy gọn, có nhịp điệu bằng - trắc, giàu từ tượng thanh, tượng hình.
+- Khử sạch 100% "mùi dịch máy" (Translationese):
+  + Cấu trúc bị động máy móc: Thay vì "được tôi nhìn thấy" -> "tôi nhìn thấy", "được cho là" -> "nghe nói / người ta bảo".
+  + Từ nối gượng gạo: Gọt bỏ "một cách nhanh chóng" -> "nhanh chóng", "trên thực tế" -> "thực ra", "đối với tôi" -> "với tôi".
+
+GIAI ĐOẠN 5: THẨM ĐỊNH TOÀN VẸN & TÍNH NHẤT QUÁN (INTEGRITY & CONSISTENCY AUDIT)
+- Dịch đầy đủ 100% từng câu, từng đoạn, từng lời thoại, không lược dịch, không tóm tắt.
+- Tuân thủ nghiêm ngặt danh mục thuật ngữ (Glossary Enforcement) và các chú thích dịch giả.
 """
 
     if world_setting:
