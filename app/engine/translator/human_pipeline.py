@@ -385,6 +385,11 @@ class HumanCognitivePipeline:
             glossary_items=glossary_items
         )
 
+        # Kiểm tra tính toàn vẹn: không bao giờ chấp nhận bản dịch rỗng
+        if not final_text.strip() or audit.get("trans_paragraphs", 0) == 0:
+            logger.error(f"[Human Pipeline] Thẩm định toàn vẹn thất bại: bản dịch rỗng (0/{audit.get('orig_paragraphs', 0)} đoạn).")
+            return False, original_title, "Lỗi: Không nhận được nội dung bản dịch từ dịch vụ dịch thuật (Vui lòng thử lại).", meta
+
         total_elapsed = round(time.time() - pipeline_start, 2)
         pipeline_meta = {
             **meta,

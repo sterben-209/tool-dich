@@ -62,21 +62,26 @@ class LLMRouter:
         self.deepseek_pool = KeyPool("DeepSeek")
         
     async def translate_single_line(self, text: str, source_lang: str = "auto", target_lang: str = "vi") -> str:
-        """Dịch 1 câu hoặc tiêu đề siêu tốc bằng Google GTX qua POST, đảm bảo không giới hạn độ dài URL"""
+        """Dịch 1 câu hoặc tiêu đề siêu tốc bằng Google Translate qua POST với cơ chế đa client (at, gtx)"""
         if not text or not text.strip():
             return text
-        try:
-            url = "https://translate.googleapis.com/translate_a/single"
-            params = {"client": "gtx", "sl": source_lang, "tl": target_lang, "dt": "t"}
-            data = {"q": text.strip()}
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                resp = await client.post(url, params=params, data=data, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
-                if resp.status_code == 200:
-                    res_data = resp.json()
-                    trans = "".join(item[0] for item in res_data[0] if item and item[0])
-                    return trans.strip()
-        except Exception as e:
-            logger.warning(f"Lỗi translate_single_line: {e}")
+        url = "https://translate.googleapis.com/translate_a/single"
+        headers = {
+            "User-Agent": "GoogleTranslate/6.28.0.05.357064843 (Linux; U; Android 12; Pixel 6)"
+        }
+        for client_type in ["at", "gtx"]:
+            try:
+                params = {"client": client_type, "sl": source_lang, "tl": target_lang, "dt": "t"}
+                data = {"q": text.strip()}
+                async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
+                    resp = await client.post(url, params=params, data=data)
+                    if resp.status_code == 200:
+                        res_data = resp.json()
+                        trans = "".join(item[0] for item in res_data[0] if item and item[0])
+                        if trans.strip():
+                            return trans.strip()
+            except Exception as e:
+                logger.debug(f"translate_single_line ({client_type}) error: {e}")
         return text.strip()
 
     async def reload_keys(self):
@@ -443,61 +448,146 @@ class LLMRouter:
             logger.error(f"Lỗi kết nối Pollinations.ai: {e} -> Chuyển sang Google GTX...")
             return await self._call_google_free(user_content)
 
+    async def _call_pollinations_chunked(
+        self,
+        system_prompt: str,
+        user_content: str,
+        model: str = "openai"
+    ) -> Tuple[bool, str, Dict[str, Any]]:
+        """Dịch văn bản dài bằng Pollinations Free theo từng khối ~2500 ký tự khi các engine khác bị gián đoạn"""
+        start_time = time.time()
+        raw_paras = user_content.split("\n")
+        paragraphs = [p.strip() for p in raw_paras if p.strip()]
+        if not paragraphs:
+            return True, "", {"provider": "pollinations", "model": model, "elapsed_seconds": 0}
+
+        chunks = []
+        current_chunk = []
+        current_len = 0
+        for p in paragraphs:
+            if current_len + len(p) > 2500 and current_chunk:
+                chunks.append("\n\n".join(current_chunk))
+                current_chunk = [p]
+                current_len = len(p)
+            else:
+                current_chunk.append(p)
+                current_len += len(p) + 2
+        if current_chunk:
+            chunks.append("\n\n".join(current_chunk))
+
+        translated_paragraphs = []
+        url = "https://text.pollinations.ai/"
+
+        try:
+            async with httpx.AsyncClient(timeout=45.0) as client:
+                for chunk in chunks:
+                    payload = {
+                        "messages": [
+                            {"role": "system", "content": system_prompt or "Bạn là dịch giả văn học đại tài. Dịch đầy đủ đoạn văn sau sang tiếng Việt tự nhiên, không lược bỏ."},
+                            {"role": "user", "content": chunk}
+                        ],
+                        "model": model,
+                        "private": True
+                    }
+                    resp = await client.post(url, json=payload)
+                    if resp.status_code == 200:
+                        text = resp.text.strip()
+                        if text:
+                            translated_paragraphs.extend([t.strip() for t in text.split("\n\n") if t.strip()])
+                    await asyncio.sleep(0.1)
+
+            final_text = "\n\n".join(translated_paragraphs)
+            if not final_text.strip():
+                return False, "Pollinations Free không trả về nội dung.", {}
+
+            elapsed = round(time.time() - start_time, 2)
+            return True, final_text, {
+                "provider": "pollinations",
+                "model": model,
+                "elapsed_seconds": elapsed
+            }
+        except Exception as e:
+            return False, f"Lỗi Pollinations Chunked: {e}", {}
+
     async def _call_google_free(
         self,
         user_content: str
     ) -> Tuple[bool, str, Dict[str, Any]]:
-        """Dịch bằng Google Translate Web (GTX) - 100% Miễn Phí, Siêu Tốc, KHÔNG CẦN API KEY, Xử Lý Chia Đoạn Thông Minh"""
+        """Dịch bằng Google Translate Web (hỗ trợ client 'at' và 'gtx') - 100% Miễn Phí, Siêu Tốc, KHÔNG CẦN API KEY"""
         start_time = time.time()
         url = "https://translate.googleapis.com/translate_a/single"
+        headers = {
+            "User-Agent": "GoogleTranslate/6.28.0.05.357064843 (Linux; U; Android 12; Pixel 6)"
+        }
 
         # Tách từng đoạn sạch sẽ, giữ cấu trúc đối thoại
         raw_paras = user_content.split("\n")
         paragraphs = [p.strip() for p in raw_paras if p.strip()]
+        if not paragraphs:
+            return True, "", {"provider": "google_free", "model": "gtx-engine", "elapsed_seconds": 0}
+
+        # Đóng gói thành các khối ~3000 ký tự (giảm số lượng request, tránh bị Google rate-limit)
+        chunks = []
+        current_chunk = []
+        current_len = 0
+        for p in paragraphs:
+            if current_len + len(p) > 3000 and current_chunk:
+                chunks.append("\n\n".join(current_chunk))
+                current_chunk = [p]
+                current_len = len(p)
+            else:
+                current_chunk.append(p)
+                current_len += len(p) + 2
+        if current_chunk:
+            chunks.append("\n\n".join(current_chunk))
+
         translated_paragraphs = []
 
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                current_chunk = []
-                current_len = 0
+            async with httpx.AsyncClient(timeout=25.0, headers=headers) as client:
+                for chunk_str in chunks:
+                    chunk_trans = ""
+                    # Thử qua client Android 'at' trước, nếu lỗi thì fallback sang 'gtx'
+                    for c_type in ["at", "gtx"]:
+                        try:
+                            params = {"client": c_type, "sl": "auto", "tl": "vi", "dt": "t"}
+                            data = {"q": chunk_str}
+                            resp = await client.post(url, params=params, data=data)
+                            if resp.status_code == 200:
+                                res_data = resp.json()
+                                chunk_trans = "".join(item[0] for item in res_data[0] if item and item[0])
+                                if chunk_trans.strip():
+                                    break
+                        except Exception as ce:
+                            logger.debug(f"Thử dịch qua client {c_type} thất bại: {ce}")
 
-                for p in paragraphs:
-                    if current_len + len(p) > 1400 and current_chunk:
-                        chunk_text = "\n\n".join(current_chunk)
-                        params = {"client": "gtx", "sl": "auto", "tl": "vi", "dt": "t"}
-                        data = {"q": chunk_text}
-                        resp = await client.post(url, params=params, data=data, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
-                        if resp.status_code == 200:
-                            res_data = resp.json()
-                            trans = "".join(item[0] for item in res_data[0] if item and item[0])
-                            # Tách lại theo các đoạn
-                            translated_paragraphs.extend([t.strip() for t in trans.split("\n\n") if t.strip()])
-                        current_chunk = [p]
-                        current_len = len(p)
+                    if chunk_trans.strip():
+                        translated_paragraphs.extend([t.strip() for t in chunk_trans.split("\n\n") if t.strip()])
                     else:
-                        current_chunk.append(p)
-                        current_len += len(p) + 2
-
-                if current_chunk:
-                    chunk_text = "\n\n".join(current_chunk)
-                    params = {"client": "gtx", "sl": "auto", "tl": "vi", "dt": "t"}
-                    data = {"q": chunk_text}
-                    resp = await client.post(url, params=params, data=data, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
-                    if resp.status_code == 200:
-                        res_data = resp.json()
-                        trans = "".join(item[0] for item in res_data[0] if item and item[0])
-                        translated_paragraphs.extend([t.strip() for t in trans.split("\n\n") if t.strip()])
+                        logger.warning(f"Google Free không dịch được chunk {len(chunk_str)} ký tự")
+                    
+                    # Nghỉ nhẹ 50ms giữa các chunk để chống burst rate-limit
+                    await asyncio.sleep(0.05)
 
             # Hậu xử lý văn phong Light Novel và định dạng thoại
             final_paragraphs = []
             for tp in translated_paragraphs:
-                # Sửa ngoặc kép chuẩn
                 tp = tp.replace("“ ", "“").replace(" ”", "”").replace(" ‘", "‘").replace(" ’", "’")
                 tp = tp.replace("66 ", "“").replace("99 ", "”")
                 tp = tp.replace("--", "—")
                 final_paragraphs.append(tp)
 
             final_text = "\n\n".join(final_paragraphs)
+
+            # Kiểm tra: nếu toàn bộ chunk Google đều bị chặn (rỗng), lập tức chuyển sang Pollinations Free AI
+            if not final_text.strip():
+                logger.warning("Google Free bị hạn chế tạm thời (0 đoạn dịch). Đang tự động chuyển sang Pollinations Free AI...")
+                return await self._call_pollinations_chunked(
+                    system_prompt="Bạn là dịch giả văn học đại tài. Hãy dịch đoạn văn sau sang tiếng Việt xuất sắc, tự nhiên, chuẩn văn phong Light Novel.",
+                    user_content=user_content,
+                    model="openai"
+                )
+
             elapsed = time.time() - start_time
             return True, final_text, {
                 "provider": "google_free",
@@ -510,8 +600,16 @@ class LLMRouter:
                 err_msg = "Không có kết nối Internet hoặc lỗi phân giải tên miền DNS (Temporary failure in name resolution). Vui lòng kiểm tra lại mạng."
             elif "timed out" in err_msg.lower():
                 err_msg = "Hết thời gian chờ kết nối tới Google Translate (Timeout). Vui lòng thử lại sau giây lát."
-            logger.error(f"Lỗi Google Translate GTX: {err_msg}")
-            return False, f"Lỗi Google Translate Free: {err_msg}", {}
+            logger.error(f"Lỗi Google Translate: {err_msg}")
+            # Thử cứu cánh Pollinations khi có exception
+            try:
+                return await self._call_pollinations_chunked(
+                    system_prompt="Bạn là dịch giả văn học đại tài. Hãy dịch đoạn văn sau sang tiếng Việt tự nhiên.",
+                    user_content=user_content,
+                    model="openai"
+                )
+            except Exception:
+                return False, f"Lỗi dịch thuật: {err_msg}", {}
 
 
 # Singleton instance

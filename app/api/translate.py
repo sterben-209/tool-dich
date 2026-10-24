@@ -70,14 +70,15 @@ async def process_translate_chapter(chapter_id: str, provider: Optional[str] = N
         model=model
     )
 
-    if not success:
+    if not success or not translated_content or not translated_content.strip():
+        err_msg = translated_content if (not success and translated_content) else "Lỗi: Không nhận được nội dung bản dịch từ dịch vụ dịch thuật (Vui lòng thử lại)."
         async with await get_db_connection() as conn:
             await conn.execute(
                 "UPDATE chapters SET status = 'error', error_message = ? WHERE id = ?",
-                (translated_content, chapter_id)
+                (err_msg, chapter_id)
             )
             await conn.commit()
-        return {"success": False, "error": translated_content}
+        return {"success": False, "error": err_msg}
 
     # Lưu kết quả hoàn chỉnh vào database
     async with await get_db_connection() as conn:
