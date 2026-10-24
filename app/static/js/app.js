@@ -1098,6 +1098,16 @@ async function loadStoryBibleData() {
 
       // Fill character list
       renderStoryBibleCharacters(json.data.characters || []);
+
+      // Update summary count
+      try {
+        const sRes = await fetch(`/api/novels/${currentNovelId}/summaries`);
+        const sJson = await sRes.json();
+        if (sJson.success && sJson.data) {
+          const sCountEl = document.getElementById("sb-summary-count");
+          if (sCountEl) sCountEl.textContent = sJson.data.length;
+        }
+      } catch (_) {}
     }
   } catch (e) {
     showToast("Lỗi nạp Story Bible", "error");
@@ -1242,6 +1252,97 @@ async function saveStoryBibleSettings() {
     }
   } catch (e) {
     showToast("Lỗi khi lưu cấu hình Story Bible", "error");
+  }
+}
+
+// ---------------- ROLLING NARRATIVE MEMORY & DB MAINTENANCE ----------------
+
+function switchStoryBibleTab(tab) {
+  const charPanel = document.getElementById("sb-panel-characters");
+  const memPanel = document.getElementById("sb-panel-memory");
+  const charBtn = document.getElementById("sb-tab-characters-btn");
+  const memBtn = document.getElementById("sb-tab-memory-btn");
+
+  if (tab === "characters") {
+    if (charPanel) charPanel.style.display = "block";
+    if (memPanel) memPanel.style.display = "none";
+    if (charBtn) { charBtn.classList.add("btn-primary"); charBtn.classList.remove("btn-secondary"); }
+    if (memBtn) { memBtn.classList.add("btn-secondary"); memBtn.classList.remove("btn-primary"); }
+  } else {
+    if (charPanel) charPanel.style.display = "none";
+    if (memPanel) memPanel.style.display = "block";
+    if (memBtn) { memBtn.classList.add("btn-primary"); memBtn.classList.remove("btn-secondary"); }
+    if (charBtn) { charBtn.classList.add("btn-secondary"); charBtn.classList.remove("btn-primary"); }
+    loadChapterSummaries();
+  }
+}
+
+async function loadChapterSummaries() {
+  if (!currentNovelId) return;
+  const container = document.getElementById("sb-summaries-container");
+  const countEl = document.getElementById("sb-summary-count");
+  if (!container) return;
+
+  try {
+    const res = await fetch(`/api/novels/${currentNovelId}/summaries`);
+    const json = await res.json();
+    if (json.success && json.data) {
+      const summaries = json.data;
+      if (countEl) countEl.textContent = summaries.length;
+
+      if (summaries.length === 0) {
+        container.innerHTML = `<div style="text-align: center; color: var(--text-dim); padding: 2rem;">Chưa có tóm tắt chương nào. Nhấn <strong>⚡ Quét Tóm Tắt Còn Thiếu</strong> để tạo ngay!</div>`;
+        return;
+      }
+
+      container.innerHTML = summaries.map(s => `
+        <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 0.75rem 0.9rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.3rem;">
+            <strong style="color: var(--accent-cyan); font-size: 0.9rem;">
+              Chương ${s.chapter_index}: ${escapeHtml(s.translated_title || s.title || "")}
+            </strong>
+            ${s.active_characters ? `<span class="badge" style="font-size: 0.7rem;">👥 ${escapeHtml(s.active_characters)}</span>` : ""}
+          </div>
+          <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">
+            ${escapeHtml(s.summary_text)}
+          </p>
+        </div>
+      `).join("");
+    }
+  } catch (e) {
+    showToast("Lỗi nạp danh sách tóm tắt", "error");
+  }
+}
+
+async function populateMissingSummaries() {
+  if (!currentNovelId) return;
+  const btn = document.getElementById("btn-populate-summaries");
+  if (btn) { btn.textContent = "⏳ Đang tạo..."; btn.disabled = true; }
+  showToast("⚡ Đang quét và sinh tóm tắt mạch truyện cho các chương đã hoàn thành...");
+  try {
+    const res = await fetch(`/api/novels/${currentNovelId}/summaries/populate`, { method: "POST" });
+    const json = await res.json();
+    if (json.success) {
+      showToast(json.message || "Đã sinh tóm tắt thành công", "success");
+      await loadChapterSummaries();
+    }
+  } catch (e) {
+    showToast("Lỗi sinh tóm tắt", "error");
+  } finally {
+    if (btn) { btn.textContent = "⚡ Quét Tóm Tắt Còn Thiếu"; btn.disabled = false; }
+  }
+}
+
+async function triggerOptimizeDatabase() {
+  showToast("🧹 Đang thực hiện dọn dẹp phân mảnh & thu hồi dung lượng đĩa SQLite...");
+  try {
+    const res = await fetch("/api/novels/optimize-db", { method: "POST" });
+    const json = await res.json();
+    if (json.success) {
+      showToast(`✓ Đã tối ưu hóa! Kích thước database SQLite hiện tại: ${json.db_size_mb} MB (Zero-Bloat)`, "success");
+    }
+  } catch (e) {
+    showToast("Lỗi tối ưu hóa database", "error");
   }
 }
 

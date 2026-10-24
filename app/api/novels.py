@@ -4,7 +4,7 @@ from typing import List, Optional
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException
 from pydantic import BaseModel
 
-from app.core.database import get_db_connection
+from app.core.database import get_db_connection, optimize_database
 from app.core.logger import logger
 from app.core.config import UPLOAD_DIR
 from app.engine.parser.txt_parser import detect_and_decode, split_into_chapters
@@ -18,6 +18,7 @@ from app.engine.cleaner.story_bible import (
     update_novel_context
 )
 from app.engine.cleaner.entity_annotator import lookup_or_annotate_entity, save_annotation
+from app.engine.cleaner.narrative_memory import get_all_chapter_summaries, auto_populate_missing_summaries
 
 router = APIRouter(prefix="/api/novels", tags=["Novels"])
 
@@ -285,3 +286,28 @@ async def api_entity_lookup(payload: EntityLookupPayload):
             "annotation": annotation
         }
     }
+
+
+# ==============================================================================
+# ROLLING NARRATIVE MEMORY & DATABASE MAINTENANCE ENDPOINTS
+# ==============================================================================
+
+@router.get("/{novel_id}/summaries")
+async def api_get_novel_summaries(novel_id: str):
+    """Lấy danh sách tóm tắt mạch truyện các chương (Narrative Memory)"""
+    summaries = await get_all_chapter_summaries(novel_id)
+    return {"success": True, "data": summaries}
+
+
+@router.post("/{novel_id}/summaries/populate")
+async def api_populate_novel_summaries(novel_id: str):
+    """Tự động sinh tóm tắt cho toàn bộ các chương đã dịch xong mà chưa có trong bộ nhớ"""
+    count = await auto_populate_missing_summaries(novel_id)
+    return {"success": True, "message": f"Đã sinh tóm tắt thành công cho {count} chương."}
+
+
+@router.post("/optimize-db")
+async def api_optimize_db():
+    """Thu dọn rác phân mảnh, checkpoint file WAL và giải phóng dung lượng đĩa thừa (Zero-Bloat Engine)"""
+    result = await optimize_database()
+    return result

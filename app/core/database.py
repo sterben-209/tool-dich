@@ -22,6 +22,9 @@ async def get_db_connection() -> DBConnectionContext:
     conn = await aiosqlite.connect(DB_PATH)
     conn.row_factory = aiosqlite.Row
     await conn.execute("PRAGMA foreign_keys = ON")
+    await conn.execute("PRAGMA journal_mode = WAL")
+    await conn.execute("PRAGMA synchronous = NORMAL")
+    await conn.execute("PRAGMA wal_autocheckpoint = 1000")
     return DBConnectionContext(conn)
 
 
@@ -97,6 +100,18 @@ async def init_db() -> None:
             source TEXT DEFAULT 'wikipedia',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
+
+        CREATE TABLE IF NOT EXISTS chapter_summaries (
+            id TEXT PRIMARY KEY,
+            novel_id TEXT NOT NULL,
+            chapter_index INTEGER NOT NULL,
+            summary_text TEXT NOT NULL,
+            key_events TEXT DEFAULT '',
+            active_characters TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(novel_id) REFERENCES novels(id) ON DELETE CASCADE,
+            UNIQUE(novel_id, chapter_index)
+        );
         """)
 
         # Kiểm tra và thêm cột mới vào bảng novels nếu chưa có
@@ -131,3 +146,24 @@ async def set_setting(key: str, value: str) -> None:
             (key, value)
         )
         await conn.commit()
+
+
+async def optimize_database() -> Dict[str, Any]:
+    """
+    Zero-Bloat Maintenance Engine:
+    Thu dọn rác phân mảnh, checkpoint toàn bộ file WAL vào database chính
+    và thu hồi dung lượng đĩa thừa về cho hệ điều hành.
+    """
+    async with await get_db_connection() as conn:
+        await conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        await conn.execute("PRAGMA incremental_vacuum")
+        await conn.execute("PRAGMA optimize")
+    
+    size_bytes = DB_PATH.stat().st_size if DB_PATH.exists() else 0
+    size_mb = round(size_bytes / (1024 * 1024), 2)
+    logger.info(f"Đã hoàn thành tối ưu hóa database SQLite. Dung lượng hiện tại: {size_mb} MB")
+    return {
+        "success": True,
+        "db_size_mb": size_mb,
+        "status": "optimized"
+    }

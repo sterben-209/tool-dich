@@ -10,6 +10,7 @@ from app.engine.router.llm_router import router as llm_router
 from app.engine.prompts.templates import build_system_prompt, build_translation_payload
 from app.engine.glossary.manager import get_relevant_glossary
 from app.engine.cleaner.story_bible import get_novel_context
+from app.engine.cleaner.narrative_memory import get_rolling_narrative_context, generate_and_save_chapter_summary
 
 router = APIRouter(tags=["Translation"])
 
@@ -50,23 +51,10 @@ async def process_translate_chapter(chapter_id: str, provider: Optional[str] = N
     # 2. Lọc từ điển thực thể liên quan
     glossary_items = await get_relevant_glossary(novel_id, original_text)
 
-    # 3. Lấy bối cảnh chương trước đó nếu có
-    context_summary = None
-    if chapter_idx > 1:
-        async with await get_db_connection() as conn:
-            async with conn.execute("""
-                SELECT translated_title, translated_text 
-                FROM chapters 
-                WHERE novel_id = ? AND chapter_index = ? AND status = 'completed'
-            """, (novel_id, chapter_idx - 1)) as cursor:
-                prev_chap = await cursor.fetchone()
-                if prev_chap and prev_chap["translated_text"]:
-                    # Lấy 200 từ cuối của chương trước làm bối cảnh nối tiếp
-                    prev_text = prev_chap["translated_text"]
-                    tail = prev_text[-500:] if len(prev_text) > 500 else prev_text
-                    context_summary = f"Chương trước ({prev_chap['translated_title']}) kết thúc với đoạn:\n\"{tail.strip()}\""
+    # 3. Lấy bối cảnh mạch truyện luân chuyển (Rolling Narrative Memory)
+    context_summary = await get_rolling_narrative_context(novel_id, chapter_idx)
 
-    # 4. Tạo Prompt với ngữ cảnh thế giới và hồ sơ nhân vật
+    # 4. Tạo Prompt với ngữ cảnh thế giới, hồ sơ nhân vật và mạch truyện trước
     system_prompt = build_system_prompt(
         genre=genre,
         source_lang=source_lang,
@@ -118,6 +106,18 @@ async def process_translate_chapter(chapter_id: str, provider: Optional[str] = N
             WHERE id = ?
         """, (novel_id, novel_id))
         await conn.commit()
+
+    # 7. Tự động sinh và lưu Rolling Narrative Memory cho chương này
+    try:
+        await generate_and_save_chapter_summary(
+            novel_id=novel_id,
+            chapter_idx=chapter_idx,
+            chapter_title=translated_title,
+            translated_text=translated_content,
+            provider=provider
+        )
+    except Exception as e:
+        logger.warning(f"Lỗi tạo Narrative Memory cho chương {chapter_idx}: {e}")
 
     return {
         "success": True,

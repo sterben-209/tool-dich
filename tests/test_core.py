@@ -88,6 +88,36 @@ class TestToolDichCore(unittest.IsolatedAsyncioTestCase):
         self.assertIn("cậu có biết", refined)
         self.assertNotIn("bạn có biết", refined)
 
+    async def test_narrative_memory_and_optimization(self):
+        from app.engine.cleaner.narrative_memory import (
+            extract_heuristic_summary,
+            generate_and_save_chapter_summary,
+            get_rolling_narrative_context
+        )
+        from app.core.database import optimize_database
+
+        # Test Heuristic summarizer
+        sample_text = "Học sinh lớp D bắt đầu ngày học đầu tiên. Sudou ngủ gật trong lớp. Horikita khuyên Ayanokouji tập trung học bài."
+        summary = extract_heuristic_summary(sample_text, "Chương Test", ["Horikita", "Sudou"])
+        self.assertIn("Học sinh lớp D", summary)
+        self.assertIn("Horikita", summary)
+
+        # Test Save & Get rolling context
+        await generate_and_save_chapter_summary(
+            novel_id="nov_cdc74b78",
+            chapter_idx=999,
+            chapter_title="Chương 999: Thử Nghiệm",
+            translated_text=sample_text
+        )
+        ctx = await get_rolling_narrative_context("nov_cdc74b78", 1000)
+        self.assertIsNotNone(ctx)
+        self.assertIn("Chương 999", ctx)
+
+        # Test DB optimization
+        opt = await optimize_database()
+        self.assertTrue(opt["success"])
+        self.assertGreater(opt["db_size_mb"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

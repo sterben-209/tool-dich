@@ -237,72 +237,106 @@
         Hệ thống tự động đồng bộ hóa đại từ nhân xưng và giới tính cho toàn bộ các chương dựa trên hồ sơ này.
       </p>
 
-      <!-- Settings: Genre & Pronouns -->
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.2rem;">
-        <div class="form-group">
-          <label>Thể Loại (Genre)</label>
-          <select id="sb-genre-select" class="form-control">
-            <option value="modern_school">Học Đường Hiện Đại (Light Novel)</option>
-            <option value="xianxia">Tiên Hiệp / Cổ Phong (Xianxia)</option>
-            <option value="western_fantasy">Tây Phương Kỳ Ảo (Western Fantasy)</option>
-            <option value="urban">Đô Thị / Trọng Sinh</option>
-          </select>
+      <!-- Story Bible Tabs -->
+      <div style="display: flex; gap: 0.5rem; border-bottom: 1px solid var(--border-subtle); margin-bottom: 1.2rem; padding-bottom: 0.5rem;">
+        <button id="sb-tab-characters-btn" class="btn btn-primary btn-sm" onclick="switchStoryBibleTab('characters')">
+          👥 Nhân Vật & Ngữ Cảnh
+        </button>
+        <button id="sb-tab-memory-btn" class="btn btn-secondary btn-sm" onclick="switchStoryBibleTab('memory')">
+          📜 Mạch Truyện Luân Chuyển (<span id="sb-summary-count">0</span>)
+        </button>
+      </div>
+
+      <!-- Tab 1: Characters & Context -->
+      <div id="sb-panel-characters">
+        <!-- Settings: Genre & Pronouns -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.2rem;">
+          <div class="form-group">
+            <label>Thể Loại (Genre)</label>
+            <select id="sb-genre-select" class="form-control">
+              <option value="modern_school">Học Đường Hiện Đại (Light Novel)</option>
+              <option value="xianxia">Tiên Hiệp / Cổ Phong (Xianxia)</option>
+              <option value="western_fantasy">Tây Phương Kỳ Ảo (Western Fantasy)</option>
+              <option value="urban">Đô Thị / Trọng Sinh</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Cặp Xưng Hô Chủ Đạo (Mặc định)</label>
+            <input type="text" id="sb-pronouns-input" class="form-control" placeholder="Ví dụ: tôi - cậu, huynh - muội, ta - ngươi">
+          </div>
         </div>
-        <div class="form-group">
-          <label>Cặp Xưng Hô Chủ Đạo (Mặc định)</label>
-          <input type="text" id="sb-pronouns-input" class="form-control" placeholder="Ví dụ: tôi - cậu, huynh - muội, ta - ngươi">
+
+        <div class="form-group" style="margin-bottom: 1.2rem;">
+          <label>Tóm Tắt Bối Cảnh Thế Giới (Không Spoil)</label>
+          <textarea id="sb-world-setting-input" class="form-control" rows="2" placeholder="Mô tả tóm tắt bối cảnh để AI hiểu tông giọng tác giả..."></textarea>
+        </div>
+
+        <!-- Character List Header & Actions -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem; margin-top: 1.2rem;">
+          <h4 style="font-size: 1rem; font-weight: 600;">👥 Danh Sách Nhân Vật (<span id="sb-char-count">0</span>)</h4>
+          <div style="display: flex; gap: 0.5rem;">
+            <button onclick="triggerAutoScanStoryBible()" class="btn btn-outline-cyan btn-sm" id="btn-scan-sb">
+              🔍 Tự Động Quét Lại
+            </button>
+            <button onclick="showAddCharRow()" class="btn btn-primary btn-sm">
+              ➕ Thêm Nhân Vật
+            </button>
+          </div>
+        </div>
+
+        <!-- Inline Add Character Row (Hidden by default) -->
+        <div id="sb-add-char-box" style="display: none; background: rgba(255,255,255,0.03); border: 1px dashed var(--accent-cyan); border-radius: var(--radius-sm); padding: 0.8rem; margin-bottom: 1rem;">
+          <div style="display: grid; grid-template-columns: 2fr 1fr 1fr 2fr auto; gap: 0.6rem; align-items: center;">
+            <input type="text" id="new-char-name" class="form-control form-control-sm" placeholder="Tên nhân vật">
+            <select id="new-char-gender" class="form-control form-control-sm">
+              <option value="female">Nữ (Female)</option>
+              <option value="male">Nam (Male)</option>
+              <option value="unknown">Chưa rõ</option>
+            </select>
+            <input type="text" id="new-char-pronoun" class="form-control form-control-sm" placeholder="Đại từ gọi (cậu/cô)">
+            <input type="text" id="new-char-notes" class="form-control form-control-sm" placeholder="Ghi chú vai trò">
+            <button onclick="saveNewCharacter()" class="btn btn-success btn-sm">Lưu</button>
+          </div>
+        </div>
+
+        <!-- Characters Table -->
+        <div style="max-height: 240px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);">
+          <table style="width: 100%; border-collapse: collapse; font-size: 0.86rem; text-align: left;">
+            <thead>
+              <tr style="background: rgba(14,20,34,0.8); border-bottom: 1px solid var(--border-subtle);">
+                <th style="padding: 0.6rem 0.8rem;">Tên</th>
+                <th style="padding: 0.6rem 0.8rem;">Giới Tính</th>
+                <th style="padding: 0.6rem 0.8rem;">Đại Từ Gọi</th>
+                <th style="padding: 0.6rem 0.8rem;">Ghi Chú</th>
+                <th style="padding: 0.6rem 0.8rem; text-align: right;">Thao Tác</th>
+              </tr>
+            </thead>
+            <tbody id="sb-characters-tbody">
+              <!-- Injected by JS -->
+            </tbody>
+          </table>
         </div>
       </div>
 
-      <div class="form-group" style="margin-bottom: 1.2rem;">
-        <label>Tóm Tắt Bối Cảnh Thế Giới (Không Spoil)</label>
-        <textarea id="sb-world-setting-input" class="form-control" rows="2" placeholder="Mô tả tóm tắt bối cảnh để AI hiểu tông giọng tác giả..."></textarea>
-      </div>
-
-      <!-- Character List Header & Actions -->
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem; margin-top: 1.2rem;">
-        <h4 style="font-size: 1rem; font-weight: 600;">👥 Danh Sách Nhân Vật (<span id="sb-char-count">0</span>)</h4>
-        <div style="display: flex; gap: 0.5rem;">
-          <button onclick="triggerAutoScanStoryBible()" class="btn btn-outline-cyan btn-sm" id="btn-scan-sb">
-            🔍 Tự Động Quét Lại
-          </button>
-          <button onclick="showAddCharRow()" class="btn btn-primary btn-sm">
-            ➕ Thêm Nhân Vật
-          </button>
+      <!-- Tab 2: Rolling Narrative Memory Panel -->
+      <div id="sb-panel-memory" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem;">
+          <p style="color: var(--text-secondary); font-size: 0.84rem; margin: 0;">
+            ⚡ Tự động nén 2 câu cốt lõi/chương (~200 bytes) để nối tiếp ngữ cảnh cho chương sau mà không tốn dung lượng.
+          </p>
+          <div style="display: flex; gap: 0.5rem;">
+            <button onclick="populateMissingSummaries()" class="btn btn-outline-cyan btn-sm" id="btn-populate-summaries">
+              ⚡ Quét Tóm Tắt Còn Thiếu
+            </button>
+            <button onclick="triggerOptimizeDatabase()" class="btn btn-secondary btn-sm" title="Thu hồi dung lượng trống của SQLite">
+              🧹 Thu Hồi Dung Lượng Đĩa
+            </button>
+          </div>
         </div>
-      </div>
 
-      <!-- Inline Add Character Row (Hidden by default) -->
-      <div id="sb-add-char-box" style="display: none; background: rgba(255,255,255,0.03); border: 1px dashed var(--accent-cyan); border-radius: var(--radius-sm); padding: 0.8rem; margin-bottom: 1rem;">
-        <div style="display: grid; grid-template-columns: 2fr 1fr 1fr 2fr auto; gap: 0.6rem; align-items: center;">
-          <input type="text" id="new-char-name" class="form-control form-control-sm" placeholder="Tên nhân vật">
-          <select id="new-char-gender" class="form-control form-control-sm">
-            <option value="female">Nữ (Female)</option>
-            <option value="male">Nam (Male)</option>
-            <option value="unknown">Chưa rõ</option>
-          </select>
-          <input type="text" id="new-char-pronoun" class="form-control form-control-sm" placeholder="Đại từ gọi (cậu/cô)">
-          <input type="text" id="new-char-notes" class="form-control form-control-sm" placeholder="Ghi chú vai trò">
-          <button onclick="saveNewCharacter()" class="btn btn-success btn-sm">Lưu</button>
+        <div id="sb-summaries-container" style="max-height: 320px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 0.6rem; display: flex; flex-direction: column; gap: 0.6rem;">
+          <!-- Injected by JS -->
         </div>
-      </div>
-
-      <!-- Characters Table -->
-      <div style="max-height: 240px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);">
-        <table style="width: 100%; border-collapse: collapse; font-size: 0.86rem; text-align: left;">
-          <thead>
-            <tr style="background: rgba(14,20,34,0.8); border-bottom: 1px solid var(--border-subtle);">
-              <th style="padding: 0.6rem 0.8rem;">Tên</th>
-              <th style="padding: 0.6rem 0.8rem;">Giới Tính</th>
-              <th style="padding: 0.6rem 0.8rem;">Đại Từ Gọi</th>
-              <th style="padding: 0.6rem 0.8rem;">Ghi Chú</th>
-              <th style="padding: 0.6rem 0.8rem; text-align: right;">Thao Tác</th>
-            </tr>
-          </thead>
-          <tbody id="sb-characters-tbody">
-            <!-- Injected by JS -->
-          </tbody>
-        </table>
       </div>
 
       <div style="display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1.5rem;">
