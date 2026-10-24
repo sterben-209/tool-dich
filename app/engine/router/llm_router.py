@@ -62,17 +62,18 @@ class LLMRouter:
         self.deepseek_pool = KeyPool("DeepSeek")
         
     async def translate_single_line(self, text: str, source_lang: str = "auto", target_lang: str = "vi") -> str:
-        """Dịch 1 câu hoặc tiêu đề siêu tốc bằng Google GTX, đảm bảo tiêu đề không bị lỗi trích xuất"""
+        """Dịch 1 câu hoặc tiêu đề siêu tốc bằng Google GTX qua POST, đảm bảo không giới hạn độ dài URL"""
         if not text or not text.strip():
             return text
         try:
             url = "https://translate.googleapis.com/translate_a/single"
-            params = {"client": "gtx", "sl": source_lang, "tl": target_lang, "dt": "t", "q": text.strip()}
+            params = {"client": "gtx", "sl": source_lang, "tl": target_lang, "dt": "t"}
+            data = {"q": text.strip()}
             async with httpx.AsyncClient(timeout=15.0) as client:
-                resp = await client.get(url, params=params, headers={"User-Agent": "Mozilla/5.0"})
+                resp = await client.post(url, params=params, data=data, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
                 if resp.status_code == 200:
-                    data = resp.json()
-                    trans = "".join(item[0] for item in data[0] if item and item[0])
+                    res_data = resp.json()
+                    trans = "".join(item[0] for item in res_data[0] if item and item[0])
                     return trans.strip()
         except Exception as e:
             logger.warning(f"Lỗi translate_single_line: {e}")
@@ -445,11 +446,12 @@ class LLMRouter:
                 for p in paragraphs:
                     if current_len + len(p) > 1400 and current_chunk:
                         chunk_text = "\n\n".join(current_chunk)
-                        params = {"client": "gtx", "sl": "auto", "tl": "vi", "dt": "t", "q": chunk_text}
-                        resp = await client.get(url, params=params, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
+                        params = {"client": "gtx", "sl": "auto", "tl": "vi", "dt": "t"}
+                        data = {"q": chunk_text}
+                        resp = await client.post(url, params=params, data=data, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
                         if resp.status_code == 200:
-                            data = resp.json()
-                            trans = "".join(item[0] for item in data[0] if item and item[0])
+                            res_data = resp.json()
+                            trans = "".join(item[0] for item in res_data[0] if item and item[0])
                             # Tách lại theo các đoạn
                             translated_paragraphs.extend([t.strip() for t in trans.split("\n\n") if t.strip()])
                         current_chunk = [p]
@@ -460,11 +462,12 @@ class LLMRouter:
 
                 if current_chunk:
                     chunk_text = "\n\n".join(current_chunk)
-                    params = {"client": "gtx", "sl": "auto", "tl": "vi", "dt": "t", "q": chunk_text}
-                    resp = await client.get(url, params=params, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
+                    params = {"client": "gtx", "sl": "auto", "tl": "vi", "dt": "t"}
+                    data = {"q": chunk_text}
+                    resp = await client.post(url, params=params, data=data, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
                     if resp.status_code == 200:
-                        data = resp.json()
-                        trans = "".join(item[0] for item in data[0] if item and item[0])
+                        res_data = resp.json()
+                        trans = "".join(item[0] for item in res_data[0] if item and item[0])
                         translated_paragraphs.extend([t.strip() for t in trans.split("\n\n") if t.strip()])
 
             # Hậu xử lý văn phong Light Novel và định dạng thoại
@@ -484,8 +487,13 @@ class LLMRouter:
                 "elapsed_seconds": round(elapsed, 2)
             }
         except Exception as e:
-            logger.error(f"Lỗi Google Translate GTX: {e}")
-            return False, f"Lỗi Google Translate Free: {e}", {}
+            err_msg = str(e)
+            if "-3" in err_msg or "name resolution" in err_msg.lower():
+                err_msg = "Không có kết nối Internet hoặc lỗi phân giải tên miền DNS (Temporary failure in name resolution). Vui lòng kiểm tra lại mạng."
+            elif "timed out" in err_msg.lower():
+                err_msg = "Hết thời gian chờ kết nối tới Google Translate (Timeout). Vui lòng thử lại sau giây lát."
+            logger.error(f"Lỗi Google Translate GTX: {err_msg}")
+            return False, f"Lỗi Google Translate Free: {err_msg}", {}
 
 
 # Singleton instance
