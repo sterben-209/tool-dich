@@ -17,6 +17,7 @@ from app.api.translate import router as translate_router
 from app.api.glossary import router as glossary_router
 from app.api.settings import router as settings_router
 from app.api.export import router as export_router
+from app.api.crawler import router as crawler_router
 
 
 @asynccontextmanager
@@ -52,6 +53,7 @@ app.include_router(translate_router)
 app.include_router(glossary_router)
 app.include_router(settings_router)
 app.include_router(export_router)
+app.include_router(crawler_router)
 
 # Thư mục giao diện tĩnh và ảnh bìa sách
 STATIC_DIR = BASE_DIR / "app" / "static"

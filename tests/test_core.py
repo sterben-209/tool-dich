@@ -187,6 +187,57 @@ class TestToolDichCore(unittest.IsolatedAsyncioTestCase):
             await conn.execute("DELETE FROM novel_characters WHERE novel_id = ?", (test_novel_id,))
             await conn.commit()
 
+    def test_language_and_format_detector(self):
+        from app.engine.parser.language_detector import detect_language, detect_file_format
+
+        # Test Language Detection
+        ja_sample = "――これは本気でヤバい。固い地べたの感触を顔面に味わい、彼は自分がうつ伏せに倒れたのだと気付いた。"
+        zh_sample = "修真者，炼气化神，逆天而行。韩立闭关三年，终于结成金丹。"
+        en_sample = "Ayanokouji Kiyotaka sat quietly in the back corner of Class D."
+        vi_sample = "Thiếu niên Hàn Lập xuất thân từ một sơn thôn nghèo khó nơi hẻo lánh."
+
+        self.assertEqual(detect_language(ja_sample)["lang"], "ja")
+        self.assertEqual(detect_language(zh_sample)["lang"], "zh")
+        self.assertEqual(detect_language(en_sample)["lang"], "en")
+        self.assertEqual(detect_language(vi_sample)["lang"], "vi")
+
+        # Test File Format Detection
+        self.assertEqual(detect_file_format("novel.epub", b"PK\x03\x04..."), "epub")
+        self.assertEqual(detect_file_format("document.pdf", b"%PDF-1.4..."), "pdf")
+        self.assertEqual(detect_file_format("scan.png", b"\x89PNG\r\n\x1a\n..."), "image")
+        self.assertEqual(detect_file_format("story.txt", b"Hello world"), "txt")
+
+    def test_neural_ocr_engine(self):
+        from app.engine.parser.image_parser import ocr_image_local
+        from PIL import Image, ImageDraw
+        import io
+
+        # Tạo ảnh mẫu chứa text
+        img = Image.new("RGB", (320, 80), color=(255, 255, 255))
+        draw = ImageDraw.Draw(img)
+        draw.text((10, 10), "ToolDich OCR 2026", fill=(0, 0, 0))
+
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        img_bytes = buf.getvalue()
+
+        extracted = ocr_image_local(img_bytes)
+        self.assertIsNotNone(extracted)
+        self.assertTrue(len(extracted) > 0)
+        self.assertTrue("OCR" in extracted or "ToolDich" in extracted or "2026" in extracted)
+
+    def test_crawler_clean_paragraphs(self):
+        from app.engine.crawler.novel_crawler import clean_text_paragraphs
+        from bs4 import BeautifulSoup
+
+        raw_html = "<div><p>Đoạn 1<br>Dòng tiếp theo</p><script>alert('spam');</script><p>Đoạn 2</p></div>"
+        soup = BeautifulSoup(raw_html, "html.parser")
+        soup.script.decompose()
+        cleaned = clean_text_paragraphs(soup)
+        self.assertIn("Đoạn 1", cleaned)
+        self.assertIn("Đoạn 2", cleaned)
+        self.assertNotIn("spam", cleaned)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -62,6 +62,74 @@ async function updateGlobalKeyStatus() {
 }
 
 // ---------------- DASHBOARD & INGESTION LOGIC ----------------
+function switchIngestionTab(tab) {
+  const uploadForm = document.getElementById("upload-form");
+  const crawlSection = document.getElementById("crawl-section");
+  const btnFile = document.getElementById("tab-btn-file");
+  const btnCrawl = document.getElementById("tab-btn-crawl");
+
+  if (tab === "file") {
+    if (uploadForm) uploadForm.style.display = "block";
+    if (crawlSection) crawlSection.style.display = "none";
+    if (btnFile) { btnFile.className = "btn btn-primary btn-sm"; }
+    if (btnCrawl) { btnCrawl.className = "btn btn-secondary btn-sm"; }
+  } else {
+    if (uploadForm) uploadForm.style.display = "none";
+    if (crawlSection) crawlSection.style.display = "block";
+    if (btnFile) { btnFile.className = "btn btn-secondary btn-sm"; }
+    if (btnCrawl) { btnCrawl.className = "btn btn-primary btn-sm"; }
+  }
+}
+
+async function triggerWebCrawl() {
+  const urlInput = document.getElementById("crawl-url-input");
+  const maxChapInput = document.getElementById("crawl-max-chapters");
+  const btn = document.getElementById("btn-start-crawl");
+  const progressBox = document.getElementById("crawl-progress-box");
+  const statusText = document.getElementById("crawl-status-text");
+
+  const url = urlInput ? urlInput.value.trim() : "";
+  if (!url) {
+    showToast("Vui lòng nhập liên kết trang truyện cần cào", "error");
+    return;
+  }
+
+  const maxChapters = parseInt(maxChapInput ? maxChapInput.value : 15, 10) || 15;
+
+  btn.disabled = true;
+  btn.innerHTML = `<span>⏳</span> Đang cào...`;
+  if (progressBox) progressBox.style.display = "block";
+  if (statusText) statusText.textContent = "⏳ Đang kết nối máy chủ nguồn, cào chương và tự động nhận diện ngôn ngữ...";
+
+  try {
+    const res = await fetch("/api/crawler/ingest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: url,
+        max_chapters: maxChapters
+      })
+    });
+    const json = await res.json();
+    if (json.success) {
+      const data = json.data;
+      showToast(`🎉 Cào thành công bộ truyện "${data.title}" (${data.total_chapters} chương, ${data.source_lang.toUpperCase()})!`, "success");
+      if (urlInput) urlInput.value = "";
+      if (progressBox) progressBox.style.display = "none";
+      await loadNovels();
+    } else {
+      showToast(json.detail || "Lỗi khi cào truyện từ link web", "error");
+      if (statusText) statusText.textContent = `❌ ${json.detail || "Cào truyện thất bại"}`;
+    }
+  } catch (err) {
+    showToast("Lỗi kết nối khi cào truyện từ link web", "error");
+    if (statusText) statusText.textContent = "❌ Lỗi kết nối mạng khi tải dữ liệu từ trang đích";
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `⚡ Cào & Nạp Vào Tủ Sách`;
+  }
+}
+
 function selectGenreCard(genre, element) {
   const input = document.getElementById("selected-genre-input");
   if (input) input.value = genre;
@@ -1364,6 +1432,106 @@ async function triggerOptimizeDatabase() {
     }
   } catch (e) {
     showToast("Lỗi tối ưu hóa database", "error");
+  }
+}
+
+// ---------------- OCR MODAL & CLIPBOARD LOGIC ----------------
+let ocrPasteListener = null;
+
+function openOcrModal() {
+  const modal = document.getElementById("modal-ocr");
+  if (!modal) return;
+  modal.style.display = "flex";
+
+  const resultContainer = document.getElementById("ocr-result-container");
+  if (resultContainer) resultContainer.style.display = "none";
+  const extractedTextarea = document.getElementById("ocr-extracted-text");
+  if (extractedTextarea) extractedTextarea.value = "";
+
+  if (!ocrPasteListener) {
+    ocrPasteListener = (e) => {
+      const items = (e.clipboardData || (e.originalEvent && e.originalEvent.clipboardData))?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type && item.type.indexOf("image") !== -1) {
+          const blob = item.getAsFile();
+          handleOcrFileSelect(blob);
+          break;
+        }
+      }
+    };
+    window.addEventListener("paste", ocrPasteListener);
+  }
+}
+
+function closeOcrModal() {
+  const modal = document.getElementById("modal-ocr");
+  if (modal) modal.style.display = "none";
+  if (ocrPasteListener) {
+    window.removeEventListener("paste", ocrPasteListener);
+    ocrPasteListener = null;
+  }
+}
+
+async function handleOcrFileSelect(file) {
+  if (!file) return;
+  showToast("🔍 Đang nhận diện chữ qua mô hình thần kinh RapidOCR...", "info");
+
+  const formData = new FormData();
+  formData.append("file", file);
+
+  try {
+    const res = await fetch("/api/ocr/recognize", {
+      method: "POST",
+      body: formData
+    });
+    const json = await res.json();
+    if (json.success) {
+      const data = json.data;
+      showToast(`✓ Đã nhận diện thành công ${data.char_count} ký tự (${data.lang_name})!`, "success");
+
+      const resultContainer = document.getElementById("ocr-result-container");
+      const extractedTextarea = document.getElementById("ocr-extracted-text");
+      const langBadge = document.getElementById("ocr-lang-badge");
+
+      if (resultContainer) resultContainer.style.display = "block";
+      if (extractedTextarea) extractedTextarea.value = data.text;
+      if (langBadge) {
+        langBadge.textContent = data.lang_name;
+        langBadge.title = `Độ tin cậy: ${(data.confidence * 100).toFixed(0)}%`;
+      }
+    } else {
+      showToast(json.detail || "Không nhận diện được ký tự nào", "error");
+    }
+  } catch (err) {
+    showToast("Lỗi kết nối khi gửi ảnh OCR", "error");
+  }
+}
+
+function applyOcrToLeftPane() {
+  const extractedText = document.getElementById("ocr-extracted-text")?.value || "";
+  if (!extractedText.trim()) {
+    showToast("Không có nội dung văn bản để chèn", "error");
+    return;
+  }
+
+  const leftPane = document.getElementById("left-pane-content");
+  if (leftPane) {
+    const paragraphs = extractedText.split("\n\n").filter(p => p.trim());
+    leftPane.innerHTML = paragraphs.map((p, idx) => `
+      <div class="orig-p" id="p-${idx + 1}">
+        <span class="p-num">${idx + 1}</span>
+        <div class="p-text">${escapeHtml(p)}</div>
+      </div>
+    `).join("");
+
+    const wordCount = document.getElementById("orig-word-count");
+    if (wordCount) {
+      wordCount.textContent = `${extractedText.length} chữ`;
+    }
+
+    showToast("📋 Đã chèn văn bản OCR vào khung nguyên tác!", "success");
+    closeOcrModal();
   }
 }
 

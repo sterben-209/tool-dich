@@ -11,6 +11,8 @@ from app.engine.parser.txt_parser import detect_and_decode, split_into_chapters
 from app.engine.parser.pdf_parser import parse_pdf_file
 from app.engine.parser.epub_parser import parse_epub_file
 from app.engine.parser.cover_manager import extract_and_save_cover
+from app.engine.parser.language_detector import detect_language, detect_file_format
+from app.engine.parser.image_parser import parse_image_novel
 from app.engine.cleaner.story_bible import (
     scan_and_enrich_story_bible,
     get_novel_context,
@@ -54,50 +56,71 @@ async def upload_novel(
     file: UploadFile = File(...),
     title: Optional[str] = Form(None),
     author: Optional[str] = Form(""),
-    source_lang: str = Form("zh"),
+    source_lang: str = Form("auto"),
     genre: str = Form("xianxia"),
 ):
-    """Tải lên file tiểu thuyết (TXT, PDF), tự động bóc tách và tạo danh sách chương"""
+    """
+    Tải lên file tiểu thuyết (EPUB, TXT, PDF, hoặc Ảnh scan OCR).
+    Tự động nhận diện định dạng file và ngôn ngữ nguyên tác (tiếng Nhật, Trung, Anh).
+    """
     filename = file.filename or "novel.txt"
-    ext = Path(filename).suffix.lower()
-    novel_title = title.strip() if title and title.strip() else Path(filename).stem
-    
     file_bytes = await file.read()
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="Tệp tin rỗng.")
+
+    novel_title = title.strip() if title and title.strip() else Path(filename).stem
+    ext = Path(filename).suffix.lower()
     novel_id = f"nov_{uuid.uuid4().hex[:8]}"
-    
-    logger.info(f"Đang xử lý file tải lên: {filename} ({len(file_bytes)} bytes) cho truyện '{novel_title}'")
-    
+
+    # 1. Tự động nhận diện định dạng file (EPUB, PDF, Image OCR, TXT)
+    file_fmt = detect_file_format(filename, file_bytes)
+    logger.info(f"Đang xử lý file tải lên: {filename} ({len(file_bytes)} bytes) - Định dạng phát hiện: {file_fmt.upper()}")
+
     chapters_raw = []
-    if ext == ".txt":
-        decoded_text, used_encoding = detect_and_decode(file_bytes)
-        logger.info(f"File TXT decode thành công bằng charset: {used_encoding}")
-        chapters_raw = split_into_chapters(decoded_text)
-    elif ext == ".pdf":
-        chapters_raw = parse_pdf_file(file_bytes)
-    elif ext == ".epub":
+    if file_fmt == "epub":
         chapters_raw, epub_meta = parse_epub_file(file_bytes)
         if not title and epub_meta.get("title"):
             novel_title = epub_meta["title"]
         if not author and epub_meta.get("author"):
             author = epub_meta["author"]
-        if epub_meta.get("language") in ["zh", "ja", "en"]:
+        if source_lang == "auto" and epub_meta.get("language") in ["zh", "ja", "en", "vi"]:
             source_lang = epub_meta["language"]
         logger.info(f"File EPUB bóc tách thành công: {len(chapters_raw)} chương.")
+    elif file_fmt == "pdf":
+        chapters_raw = parse_pdf_file(file_bytes)
+    elif file_fmt == "image":
+        # Chạy OCR thần kinh cục bộ từ ảnh
+        chapters_raw = await parse_image_novel(file_bytes, mime_type=file.content_type or "image/jpeg")
+        logger.info(f"Đã OCR ảnh thành công: {len(chapters_raw)} phần văn bản.")
     else:
-        # Fallback thử decode như text
-        decoded_text, _ = detect_and_decode(file_bytes)
+        # File văn bản (TXT, HTML raw)
+        decoded_text, used_encoding = detect_and_decode(file_bytes)
+        logger.info(f"File TXT decode thành công bằng charset: {used_encoding}")
         chapters_raw = split_into_chapters(decoded_text)
-        
+
     if not chapters_raw:
         raise HTTPException(status_code=400, detail="Không thể bóc tách nội dung chương nào từ file này.")
-        
+
+    # 2. Tự động nhận diện ngôn ngữ nguyên tác nếu người dùng để 'auto'
+    sample_text = "\n\n".join([c["content"] for c in chapters_raw[:3]])
+    lang_info = detect_language(sample_text)
+    if source_lang == "auto" or not source_lang:
+        source_lang = lang_info["lang"]
+        logger.info(f"Tự động nhận diện ngôn ngữ: {lang_info['name']} (Độ tin cậy: {lang_info['confidence']})")
+
+    # Điều chỉnh thể loại mặc định phù hợp với ngôn ngữ nếu chưa chỉ định rõ
+    if genre == "xianxia" and source_lang == "ja":
+        genre = "lightnovel"
+    elif genre == "xianxia" and source_lang == "en":
+        genre = "fantasy"
+
     total_chapters = len(chapters_raw)
-    logger.info(f"Đã bóc tách thành công {total_chapters} chương.")
-    
-    # Trích xuất hoặc tự động sinh ảnh bìa đẹp mắt cho bộ truyện
+    logger.info(f"Đã chuẩn bị {total_chapters} chương ({source_lang.upper()}, {genre}).")
+
+    # 3. Trích xuất hoặc tự động sinh ảnh bìa đẹp mắt cho bộ truyện
     cover_url = extract_and_save_cover(file_bytes, ext, novel_id, novel_title, author, genre)
 
-    # Lưu vào database
+    # 4. Lưu vào database SQLite
     async with await get_db_connection() as conn:
         await conn.execute(
             """
@@ -106,7 +129,7 @@ async def upload_novel(
             """,
             (novel_id, novel_title, author, source_lang, genre, cover_url, total_chapters)
         )
-        
+
         for idx, chap in enumerate(chapters_raw, 1):
             chap_id = f"chap_{uuid.uuid4().hex[:10]}"
             await conn.execute(
@@ -116,6 +139,14 @@ async def upload_novel(
                 """,
                 (chap_id, novel_id, idx, chap["title"], chap["content"])
             )
+
+        await conn.commit()
+
+    # 5. Tự động kích hoạt quét Story Bible nhận diện bối cảnh thế giới & nhân vật
+    try:
+        await scan_and_enrich_story_bible(novel_id)
+    except Exception as e:
+        logger.warning(f"Lỗi tự động phân tích Story Bible khi nạp truyện: {e}")
             
         await conn.commit()
 

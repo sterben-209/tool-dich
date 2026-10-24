@@ -71,6 +71,9 @@
         <button onclick="openStoryBibleModal()" class="btn btn-secondary btn-sm" title="Quản lý bối cảnh & danh sách nhân vật tự thân">
           🎭 Story Bible
         </button>
+        <button onclick="openOcrModal()" class="btn btn-secondary btn-sm" title="Nhận diện chữ từ ảnh chụp màn hình / ảnh scan sách (Hỗ trợ Ctrl+V dán ảnh trực tiếp)">
+          📷 OCR Ảnh
+        </button>
         <button id="btn-translate-single" onclick="translateCurrentChapter()" class="btn btn-primary btn-sm" title="Phím tắt: Ctrl+D">
           ⚡ Dịch Chương Này
         </button>
@@ -345,6 +348,44 @@
       <div style="display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1.5rem;">
         <button type="button" onclick="closeStoryBibleModal()" class="btn btn-secondary">Đóng</button>
         <button type="button" onclick="saveStoryBibleSettings()" class="btn btn-primary">Lưu Cấu Hình</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick OCR Screenshot Modal -->
+  <div id="modal-ocr" class="modal-backdrop" style="display: none;" onclick="if(event.target===this)closeOcrModal()">
+    <div class="modal-card" style="max-width: 650px; width: 95%;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.2rem;">
+        <div style="display: flex; align-items: center; gap: 0.6rem;">
+          <span style="font-size: 1.4rem;">📷</span>
+          <h3 style="font-size: 1.2rem; font-weight: 700;">Nhận Diện Chữ Từ Ảnh (Neural OCR)</h3>
+        </div>
+        <button onclick="closeOcrModal()" class="btn btn-secondary btn-sm" style="padding: 0.2rem 0.5rem;">✕</button>
+      </div>
+
+      <p style="color: var(--text-secondary); font-size: 0.88rem; margin-bottom: 1rem;">
+        Hỗ trợ dán ảnh trực tiếp từ Clipboard bằng <b>Ctrl+V</b> hoặc kéo thả ảnh chụp màn hình từ trình đọc truyện (BookWalker, scan sách).
+      </p>
+
+      <div id="ocr-dropzone" style="border: 2px dashed var(--border-medium); border-radius: var(--radius-sm); padding: 1.8rem; text-align: center; cursor: pointer; background: var(--bg-input); transition: all 0.2s;" onclick="document.getElementById('ocr-file-input').click()">
+        <span style="font-size: 2rem;">🖼️</span>
+        <p style="font-weight: 600; font-size: 0.95rem; margin-top: 0.5rem;">Bấm để chọn ảnh hoặc nhấn Ctrl+V để dán ảnh chụp màn hình</p>
+        <p style="color: var(--text-dim); font-size: 0.8rem; margin-top: 0.2rem;">Hỗ trợ .png, .jpg, .webp (Xử lý thần kinh cục bộ siêu tốc)</p>
+        <input type="file" id="ocr-file-input" accept="image/*" style="display: none;" onchange="handleOcrFileSelect(this.files[0])">
+      </div>
+
+      <!-- OCR Result Preview -->
+      <div id="ocr-result-container" style="display: none; margin-top: 1.2rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+          <span style="font-weight: 600; font-size: 0.88rem; color: var(--text-primary);">Văn Bản Đã Nhận Diện:</span>
+          <span id="ocr-lang-badge" class="badge badge-cyan" style="font-size: 0.75rem;">🇯🇵 Tiếng Nhật</span>
+        </div>
+        <textarea id="ocr-extracted-text" class="form-control" style="height: 180px; font-family: var(--font-serif); font-size: 0.95rem; line-height: 1.6;"></textarea>
+
+        <div style="display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1rem;">
+          <button onclick="closeOcrModal()" class="btn btn-secondary btn-sm">Đóng</button>
+          <button onclick="applyOcrToLeftPane()" class="btn btn-primary btn-sm">📋 Chèn Vào Văn Bản Gốc Hiện Tại</button>
+        </div>
       </div>
     </div>
   </div>

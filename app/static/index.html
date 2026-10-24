@@ -30,14 +30,28 @@
     <div class="card" style="margin-top: 0.5rem; margin-bottom: 2.2rem;">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.2rem; flex-wrap: wrap; gap: 0.8rem;">
         <div>
-          <h2 style="font-size: 1.45rem; font-weight: 700; margin-bottom: 0.3rem;">📥 Nạp Tiểu Thuyết & Bóc Tách Chương Tự Động</h2>
+          <h2 style="font-size: 1.45rem; font-weight: 700; margin-bottom: 0.3rem;">📥 Nạp Tiểu Thuyết & Bóc Tách Tự Động</h2>
           <p style="color: var(--text-secondary); font-size: 0.92rem;">
-            Hỗ trợ file <b>TXT</b> (tự nhận diện GBK, Shift-JIS, UTF-8) và <b>PDF</b> (tự bóc tách 2 cột). AI tự động nhận diện danh sách chương.
+            Hỗ trợ <b>EPUB, TXT, PDF, Ảnh Scan (OCR Thần Kinh)</b> và <b>Cào Tự Động từ Link Web</b> (Syosetu, Kakuyomu, 69shu...). Tự động nhận diện ngôn ngữ.
           </p>
         </div>
-        <span class="badge badge-cyan">v1.0.0 Obsidian Edition</span>
+        <div style="display: flex; gap: 0.5rem;">
+          <span class="badge badge-success">Neural OCR Active</span>
+          <span class="badge badge-cyan">v1.1.0 AI Edition</span>
+        </div>
       </div>
 
+      <!-- Ingestion Mode Tabs -->
+      <div style="display: flex; gap: 0.6rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.6rem;">
+        <button id="tab-btn-file" type="button" class="btn btn-primary btn-sm" onclick="switchIngestionTab('file')">
+          📁 Tải File (EPUB, TXT, PDF, Ảnh OCR)
+        </button>
+        <button id="tab-btn-crawl" type="button" class="btn btn-secondary btn-sm" onclick="switchIngestionTab('crawl')">
+          🌐 Cào Truyện Từ Link Web (Crawler)
+        </button>
+      </div>
+
+      <!-- TAB 1: FILE & OCR UPLOAD FORM -->
       <form id="upload-form">
         <div class="dropzone" id="dropzone">
           <div class="icon-container">
@@ -45,10 +59,10 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
             </svg>
           </div>
-          <p style="font-weight: 600; font-size: 1.15rem; color: var(--text-primary);">Kéo thả file truyện vào đây hoặc click để chọn</p>
-          <p style="color: var(--text-secondary); font-size: 0.88rem; margin-top: 0.4rem;">Định dạng hỗ trợ: .txt, .pdf, .epub (Dung lượng lên đến 100MB)</p>
+          <p style="font-weight: 600; font-size: 1.15rem; color: var(--text-primary);">Kéo thả file truyện hoặc ảnh scan vào đây</p>
+          <p style="color: var(--text-secondary); font-size: 0.88rem; margin-top: 0.4rem;">Định dạng: .epub, .txt, .pdf, và ảnh scan .png, .jpg, .webp (Tự động chạy OCR)</p>
           <p id="selected-file-name" style="margin-top: 0.9rem; font-weight: 600; color: var(--accent-cyan); font-size: 0.95rem;"></p>
-          <input type="file" id="file-input" name="file" accept=".txt,.pdf,.epub" style="display: none;">
+          <input type="file" id="file-input" name="file" accept=".txt,.pdf,.epub,.png,.jpg,.jpeg,.webp" style="display: none;">
         </div>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 1.5rem;">
@@ -63,8 +77,9 @@
           <div class="form-group">
             <label>Ngôn Ngữ Nguyên Tác</label>
             <select name="source_lang" class="form-control">
-              <option value="zh">🇨🇳 Tiếng Trung (Trung Văn)</option>
+              <option value="auto" selected>✨ Tự động nhận diện ngôn ngữ (Khuyên dùng)</option>
               <option value="ja">🇯🇵 Tiếng Nhật (Nhật Văn)</option>
+              <option value="zh">🇨🇳 Tiếng Trung (Trung Văn)</option>
               <option value="en">🇬🇧 Tiếng Anh (English)</option>
             </select>
           </div>
@@ -112,6 +127,31 @@
           </button>
         </div>
       </form>
+
+      <!-- TAB 2: CRAWL WEB NOVEL FORM -->
+      <div id="crawl-section" style="display: none;">
+        <div style="background: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--card-radius); padding: 1.5rem; margin-bottom: 1rem;">
+          <div style="display: flex; gap: 0.8rem; align-items: flex-end; flex-wrap: wrap;">
+            <div class="form-group" style="flex: 1; min-width: 280px; margin-bottom: 0;">
+              <label>🔗 Nhập Liên Kết Trang Truyện Cần Cào (Syosetu, Kakuyomu, 69shu, biquge, RoyalRoad...)</label>
+              <input type="url" id="crawl-url-input" class="form-control" placeholder="Ví dụ: https://ncode.syosetu.com/n2267be/ hoặc link 1 chương bất kỳ">
+            </div>
+            <div class="form-group" style="width: 140px; margin-bottom: 0;">
+              <label>Số Chương Tối Đa</label>
+              <input type="number" id="crawl-max-chapters" class="form-control" value="15" min="1" max="100">
+            </div>
+            <button type="button" id="btn-start-crawl" onclick="triggerWebCrawl()" class="btn btn-primary" style="padding: 0.65rem 1.5rem; height: 42px;">
+              ⚡ Cào & Nạp Vào Tủ Sách
+            </button>
+          </div>
+          <p style="color: var(--text-dim); font-size: 0.82rem; margin-top: 0.8rem;">
+            💡 <b>Hỗ trợ thông minh:</b> Tự động nhận diện mục lục truyện, bóc tách tên tác phẩm, tác giả, và tự phát hiện ngôn ngữ (Nhật / Trung / Anh) để cấu hình Story Bible tương ứng.
+          </p>
+        </div>
+        <div id="crawl-progress-box" style="display: none; background: rgba(56, 189, 248, 0.08); border: 1px dashed var(--accent-cyan); border-radius: var(--radius-sm); padding: 1rem; text-align: center;">
+          <span id="crawl-status-text" style="color: var(--accent-cyan); font-weight: 600;">⏳ Đang cào dữ liệu và phân tích ngôn ngữ...</span>
+        </div>
+      </div>
     </div>
 
     <!-- Novel Bookshelf Section -->
