@@ -11,6 +11,7 @@ from app.engine.prompts.templates import build_system_prompt, build_translation_
 from app.engine.glossary.manager import get_relevant_glossary
 from app.engine.cleaner.story_bible import get_novel_context
 from app.engine.cleaner.narrative_memory import get_rolling_narrative_context, generate_and_save_chapter_summary
+from app.engine.translator import human_translator
 
 router = APIRouter(tags=["Translation"])
 
@@ -54,31 +55,19 @@ async def process_translate_chapter(chapter_id: str, provider: Optional[str] = N
     # 3. Lấy bối cảnh mạch truyện luân chuyển (Rolling Narrative Memory)
     context_summary = await get_rolling_narrative_context(novel_id, chapter_idx)
 
-    # 4. Tạo Prompt với ngữ cảnh thế giới, hồ sơ nhân vật và mạch truyện trước
-    system_prompt = build_system_prompt(
+    # 4. Kích hoạt Human Cognitive Pipeline (Mô phỏng 5 Giai Đoạn Dịch Giả Con Người)
+    success, translated_title, translated_content, meta = await human_translator.translate_chapter(
+        original_text=original_text,
+        original_title=original_title,
         genre=genre,
         source_lang=source_lang,
+        novel_characters=novel_characters,
+        default_pronoun_pair=default_pronoun_pair,
         glossary_items=glossary_items,
         context_summary=context_summary,
-        story_characters=novel_characters,
         world_setting=world_setting,
-        default_pronouns=default_pronoun_pair
-    )
-
-    # 5. Dịch tiêu đề riêng biệt để bảo đảm 100% không bị lẫn câu đầu của truyện vào tiêu đề
-    translated_title = await llm_router.translate_single_line(original_title)
-    if not translated_title:
-        translated_title = original_title
-
-    # 6. Gọi LLM Router dịch toàn bộ nội dung chương kèm Story Bible hậu kỳ
-    success, translated_content, meta = await llm_router.translate(
-        system_prompt=system_prompt,
-        user_content=original_text,
         provider=provider,
-        model=model,
-        glossary_items=glossary_items,
-        novel_characters=novel_characters,
-        pronoun_pair=default_pronoun_pair
+        model=model
     )
 
     if not success:

@@ -462,16 +462,17 @@ def refiner_merge_orphan_dialogue_tags(text: str) -> str:
     return "\n\n".join(merged)
 
 
-def harmonize_narrative_pov(text: str) -> str:
+def harmonize_narrative_pov(text: str, dominant_pov: Optional[str] = None) -> str:
     """
     Chuẩn hóa ngôi kể (Point of View), giải quyết triệt để lỗi loạn ngôi kể
     (lúc 'tôi', lúc 'anh ta' trong cùng một đoạn độc thoại nội tâm hoặc miêu tả thể xác).
-    Nếu văn bản có dấu hiệu rõ ràng là ngôi kể thứ nhất ('tôi' hoặc 'mình' xuất hiện nhiều),
+    Nếu văn bản có dấu hiệu rõ ràng là ngôi kể thứ nhất ('tôi' hoặc 'mình' xuất hiện nhiều,
+    hoặc đã được phát hiện dominant_pov='first_person' từ bản gốc),
     các câu miêu tả trạng thái sinh học / cảm giác của nhân vật chính bị máy dịch nhầm thành 'anh ta'
     sẽ được đồng bộ về ngôi thứ nhất.
     """
     first_person_count = len(re.findall(r'\b(?:tôi|mình|tớ)\b', text, flags=re.IGNORECASE))
-    if first_person_count < 3:
+    if dominant_pov != "first_person" and first_person_count < 3:
         return text
 
     pov_fixes = [

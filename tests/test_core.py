@@ -266,5 +266,59 @@ class TestToolDichCore(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Tôi ho ra", refined)
 
 
+    def test_human_cognitive_pipeline(self):
+        """Kiểm tra toàn diện cỗ máy HumanCognitivePipeline mô phỏng 5 giai đoạn con người"""
+        from app.engine.translator.human_pipeline import human_translator
+
+        japanese_sample = (
+            "――これは本気でヤバい。\n\n"
+            "固い地べたの感触を顔面に味わい、彼は自分がうつ伏せに倒れたのだと気付いた。\n\n"
+            "俺の血が流れている。"
+        )
+
+        # Giai đoạn 1: Cảm thụ
+        scene = human_translator.stage1_perceive_scene_and_tone(japanese_sample, genre="lightnovel")
+        self.assertEqual(scene.pacing, "action_fast")
+        self.assertEqual(scene.dominant_pov, "first_person")
+        self.assertIn("Kịch tính", scene.emotional_tone)
+
+        # Giai đoạn 2: Định vị xưng hô
+        characters = [
+            {"name": "Subaru", "gender": "male"},
+            {"name": "Emilia", "gender": "female"}
+        ]
+        binding = human_translator.stage2_bind_personas_and_relations(
+            genre="lightnovel",
+            novel_characters=characters,
+            default_pronoun_pair="tôi - cậu",
+            scene=scene
+        )
+        self.assertEqual(binding.dominant_pair, "tôi - cậu")
+        self.assertIn("Emilia", binding.female_characters)
+
+        # Giai đoạn 4: Gọt giũa nhạc điệu & Ngôi kể
+        draft = (
+            "Anh cảm thấy mặt đất cứng trên mặt mình.\n\n"
+            "Toàn thân tôi không còn sức lực một cách nhanh chóng.\n\n"
+            "Anh ta ho ra máu."
+        )
+        polished = human_translator.stage4_polish_cadence_and_flow(draft, scene, binding)
+        self.assertIn("Tôi cảm thấy mặt đất", polished)
+        self.assertIn("nhanh chóng", polished)
+        self.assertNotIn("một cách nhanh chóng", polished)
+        self.assertNotIn("Anh ta ho ra", polished)
+
+        # Giai đoạn 5: Thẩm định thuật ngữ & chú thích
+        glossary = [{"original_term": "mặt đất", "translated_term": "nền đất lạnh"}]
+        final_text, audit = human_translator.stage5_audit_integrity_and_glossary(
+            polished_text=polished,
+            original_text=japanese_sample,
+            glossary_items=glossary
+        )
+        self.assertTrue(audit["integrity_passed"])
+        self.assertEqual(audit["applied_glossary_terms"], 1)
+        self.assertIn("nền đất lạnh", final_text)
+
+
 if __name__ == "__main__":
     unittest.main()
