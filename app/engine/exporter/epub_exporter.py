@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from typing import List, Dict
+from typing import List, Dict, Optional
 import ebooklib
 from ebooklib import epub
 from app.core.logger import logger
@@ -11,9 +11,10 @@ def export_novel_to_epub(
     novel_title: str,
     author: str,
     chapters: List[Dict[str, str]],
-    output_path: Optional[Path] = None
+    output_path: Optional[Path] = None,
+    cover_path: Optional[Path] = None
 ) -> Path:
-    """Đóng gói toàn bộ các chương đã dịch thành file sách điện tử EPUB chuẩn mực"""
+    """Đóng gói toàn bộ các chương đã dịch thành file sách điện tử EPUB chuẩn mực kèm bìa sách"""
     book = epub.EpubBook()
 
     # Thiết lập metadata
@@ -21,6 +22,16 @@ def export_novel_to_epub(
     book.set_title(novel_title)
     book.set_language("vi")
     book.add_author(author or "Dịch giả AI - Tool Dịch")
+
+    # Thiết lập ảnh bìa nếu có
+    if cover_path and cover_path.exists():
+        try:
+            cover_ext = cover_path.suffix.lower()
+            if cover_ext in [".jpg", ".jpeg", ".png"]:
+                book.set_cover(f"cover{cover_ext}", cover_path.read_bytes())
+                logger.info(f"Đã nhúng ảnh bìa vào file EPUB: {cover_path.name}")
+        except Exception as e:
+            logger.warning(f"Lỗi nhúng ảnh bìa vào EPUB: {e}")
 
     # CSS cơ bản định dạng văn bản đọc sách đẹp mắt
     style = """

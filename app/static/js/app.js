@@ -192,18 +192,29 @@ function renderNovelCards(novels) {
 
   grid.innerHTML = novels.map(n => {
     const pct = n.total_chapters > 0 ? Math.round((n.completed_chapters / n.total_chapters) * 100) : 0;
+    const coverUrl = n.cover_image || `/covers/${n.id}.svg`;
     return `
-      <div class="novel-card">
-        <div>
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem;">
-            <span class="badge badge-cyan">${genreNames[n.genre] || n.genre}</span>
-            <span class="badge">${langFlags[n.source_lang] || n.source_lang}</span>
+      <div class="novel-card" style="display: flex; flex-direction: column; justify-content: space-between;">
+        <div style="display: flex; gap: 1.1rem; align-items: flex-start;">
+          <!-- Cover Thumbnail -->
+          <div style="width: 88px; min-width: 88px; height: 130px; border-radius: var(--radius-sm); overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.35); border: 1px solid var(--border-subtle); background: #111827; flex-shrink: 0;">
+            <img src="${coverUrl}" alt="Bìa sách" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='/covers/${n.id}.svg'">
           </div>
-          <h3>${escapeHtml(n.title)}</h3>
-          <p style="font-size: 0.85rem; color: var(--text-secondary);">Tác giả: <span style="color: var(--text-primary);">${escapeHtml(n.author || 'Chưa rõ')}</span></p>
+
+          <!-- Info -->
+          <div style="flex: 1; min-width: 0;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem; gap: 0.4rem; flex-wrap: wrap;">
+              <span class="badge badge-cyan">${genreNames[n.genre] || n.genre}</span>
+              <span class="badge">${langFlags[n.source_lang] || n.source_lang}</span>
+            </div>
+            <h3 style="font-size: 1.05rem; margin: 0.2rem 0 0.3rem 0; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;" title="${escapeHtml(n.title)}">
+              ${escapeHtml(n.title)}
+            </h3>
+            <p style="font-size: 0.82rem; color: var(--text-secondary); margin: 0;">Tác giả: <span style="color: var(--text-primary); font-weight: 500;">${escapeHtml(n.author || 'Chưa rõ')}</span></p>
+          </div>
         </div>
 
-        <div style="margin-top: 1.4rem;">
+        <div style="margin-top: 1.2rem;">
           <div style="display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.2rem;">
             <span>Tiến độ: <b>${n.completed_chapters}</b>/${n.total_chapters} chương</span>
             <span style="font-weight: 700; color: ${pct === 100 ? 'var(--accent-emerald)' : 'var(--accent-cyan)'};">${pct}%</span>
@@ -213,15 +224,18 @@ function renderNovelCards(novels) {
             <div class="progress-bar-fill" style="width: ${pct}%"></div>
           </div>
 
-          <div style="display: flex; gap: 0.5rem; margin-top: 1.2rem; flex-wrap: wrap;">
+          <div style="display: flex; gap: 0.4rem; margin-top: 1rem; flex-wrap: wrap;">
             <a href="/reader?novel_id=${n.id}" class="btn btn-primary btn-sm" style="flex: 1; justify-content: center;">
-              📖 Đọc & Biên Tập
+              📖 Đọc
             </a>
             <a href="/glossary?novel_id=${n.id}" class="btn btn-secondary btn-sm" title="Quản lý từ điển">
               Từ Điển
             </a>
-            <a href="/api/novels/${n.id}/export/epub" class="btn btn-success btn-sm" title="Xuất sách điện tử EPUB (Mobi/Kindle)">
-              EPUB
+            <a href="/api/novels/${n.id}/export/epub" download class="btn btn-success btn-sm" title="Tải sách điện tử EPUB (Mobi/Kindle)">
+              📥 EPUB
+            </a>
+            <a href="/api/novels/${n.id}/export/txt" download class="btn btn-secondary btn-sm" title="Tải file TXT">
+              TXT
             </a>
             <button onclick="deleteNovel('${n.id}', '${escapeJs(n.title)}')" class="btn btn-danger btn-sm" title="Xóa truyện">
               ✕
@@ -298,6 +312,13 @@ async function initReader() {
     const novel = json.data;
     document.getElementById("reader-novel-title").textContent = novel.title;
     chaptersList = novel.chapters || [];
+
+    // Setup EPUB export button in Reader Studio
+    const exportReaderEpubBtn = document.getElementById("btn-export-reader-epub");
+    if (exportReaderEpubBtn) {
+      exportReaderEpubBtn.href = `/api/novels/${currentNovelId}/export/epub`;
+      exportReaderEpubBtn.download = `${novel.title || 'novel'}.epub`;
+    }
 
     // 2. Fetch Glossary for term highlighting
     try {

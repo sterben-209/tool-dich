@@ -53,9 +53,12 @@ app.include_router(glossary_router)
 app.include_router(settings_router)
 app.include_router(export_router)
 
-# Thư mục giao diện tĩnh
+# Thư mục giao diện tĩnh và ảnh bìa sách
 STATIC_DIR = BASE_DIR / "app" / "static"
+COVERS_DIR = BASE_DIR / "storage" / "covers"
+COVERS_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.mount("/covers", StaticFiles(directory=COVERS_DIR), name="covers")
 
 
 # HTML Page Routes

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Tool Dịch Novel
+GenericName=AI Novel Translation Studio
+Comment=Nền tảng tự động hóa dịch thuật Light Novel & Web Novel với AI
+Exec=/home/agnis/tool-dich/tool-dich.sh
+Icon=/home/agnis/tool-dich/app/static/icon.svg
+Terminal=false
+Categories=Office;Development;Publishing;Utility;
+Keywords=novel;translation;dịch;truyện;ai;lightnovel;
+StartupNotify=true

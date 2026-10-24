@@ -10,6 +10,7 @@ from app.core.config import UPLOAD_DIR
 from app.engine.parser.txt_parser import detect_and_decode, split_into_chapters
 from app.engine.parser.pdf_parser import parse_pdf_file
 from app.engine.parser.epub_parser import parse_epub_file
+from app.engine.parser.cover_manager import extract_and_save_cover
 from app.engine.cleaner.story_bible import (
     scan_and_enrich_story_bible,
     get_novel_context,
@@ -93,14 +94,17 @@ async def upload_novel(
     total_chapters = len(chapters_raw)
     logger.info(f"Đã bóc tách thành công {total_chapters} chương.")
     
+    # Trích xuất hoặc tự động sinh ảnh bìa đẹp mắt cho bộ truyện
+    cover_url = extract_and_save_cover(file_bytes, ext, novel_id, novel_title, author, genre)
+
     # Lưu vào database
     async with await get_db_connection() as conn:
         await conn.execute(
             """
-            INSERT INTO novels (id, title, author, source_lang, genre, total_chapters, completed_chapters)
-            VALUES (?, ?, ?, ?, ?, ?, 0)
+            INSERT INTO novels (id, title, author, source_lang, genre, cover_image, total_chapters, completed_chapters)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0)
             """,
-            (novel_id, novel_title, author, source_lang, genre, total_chapters)
+            (novel_id, novel_title, author, source_lang, genre, cover_url, total_chapters)
         )
         
         for idx, chap in enumerate(chapters_raw, 1):
@@ -136,10 +140,10 @@ async def upload_novel(
 
 @router.get("")
 async def list_novels():
-    """Lấy danh sách tất cả các bộ truyện"""
+    """Lấy danh sách tất cả các bộ truyện kèm ảnh bìa và tiến độ"""
     async with await get_db_connection() as conn:
         async with conn.execute("""
-            SELECT id, title, author, source_lang, genre, total_chapters, completed_chapters, created_at, updated_at
+            SELECT id, title, author, source_lang, genre, cover_image, total_chapters, completed_chapters, created_at, updated_at
             FROM novels
             ORDER BY updated_at DESC
         """) as cursor:

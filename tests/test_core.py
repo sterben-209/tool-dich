@@ -118,6 +118,71 @@ class TestToolDichCore(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(opt["success"])
         self.assertGreater(opt["db_size_mb"], 0)
 
+    async def test_xianxia_story_bible_and_genre_detection(self):
+        from app.engine.parser.txt_parser import split_into_chapters
+        from app.engine.cleaner.story_bible import scan_and_enrich_story_bible, get_novel_characters
+        from app.core.database import get_db_connection
+
+        test_novel_id = "nov_xianxia_test"
+        with open("storage/samples/pham_nhan_tu_tien_sample.txt", "r", encoding="utf-8") as f:
+            raw_text = f.read()
+
+        chapters = split_into_chapters(raw_text)
+        self.assertGreaterEqual(len(chapters), 2)
+
+        # Tạo novel test trong database
+        async with await get_db_connection() as conn:
+            await conn.execute("DELETE FROM novels WHERE id = ?", (test_novel_id,))
+            await conn.execute("DELETE FROM chapters WHERE novel_id = ?", (test_novel_id,))
+            await conn.execute("DELETE FROM novel_characters WHERE novel_id = ?", (test_novel_id,))
+            await conn.execute(
+                """
+                INSERT INTO novels (id, title, author, source_lang, genre, total_chapters)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (test_novel_id, "Phàm Nhân Tu Tiên", "Vong Ngữ", "vi", "unknown", len(chapters))
+            )
+            for idx, ch in enumerate(chapters, start=1):
+                await conn.execute(
+                    """
+                    INSERT INTO chapters (id, novel_id, chapter_index, title, original_text, status)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (f"chap_xx_{idx}", test_novel_id, idx, ch["title"], ch["content"], "pending")
+                )
+            await conn.commit()
+
+        # Quét Story Bible tự động
+        result = await scan_and_enrich_story_bible(test_novel_id)
+        self.assertEqual(result["genre"], "xianxia")
+        self.assertEqual(result["pronoun_pair"], "huynh - muội")
+        self.assertIn("Tu Tiên", result["world_setting"])
+
+        chars = await get_novel_characters(test_novel_id)
+        char_names = [c["name"] for c in chars]
+        self.assertTrue(any("Hàn Lập" in n for n in char_names))
+        self.assertTrue(any("Nam Cung Uyển" in n for n in char_names))
+
+        # Kiểm tra đại từ gán theo thể loại tiên hiệp
+        nam_cung = next((c for c in chars if "Nam Cung Uyển" in c["name"]), None)
+        self.assertIsNotNone(nam_cung)
+        self.assertEqual(nam_cung["gender"], "female")
+        self.assertEqual(nam_cung["pronoun_self"], "muội")
+        self.assertEqual(nam_cung["pronoun_other"], "huynh")
+
+        han_lap = next((c for c in chars if "Hàn Lập" in c["name"]), None)
+        self.assertIsNotNone(han_lap)
+        self.assertEqual(han_lap["gender"], "male")
+        self.assertEqual(han_lap["pronoun_self"], "huynh")
+        self.assertEqual(han_lap["pronoun_other"], "muội")
+
+        # Dọn dẹp test novel
+        async with await get_db_connection() as conn:
+            await conn.execute("DELETE FROM novels WHERE id = ?", (test_novel_id,))
+            await conn.execute("DELETE FROM chapters WHERE novel_id = ?", (test_novel_id,))
+            await conn.execute("DELETE FROM novel_characters WHERE novel_id = ?", (test_novel_id,))
+            await conn.commit()
+
 
 if __name__ == "__main__":
     unittest.main()

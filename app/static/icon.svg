@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="50%" stop-color="#1e1b4b" />
+      <stop offset="100%" stop-color="#31104b" />
+    </linearGradient>
+    <linearGradient id="sparkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#818cf8" />
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#c084fc" />
+      <stop offset="100%" stop-color="#f43f5e" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bgGrad)" stroke="#4338ca" stroke-width="2" />
+  
+  <!-- Book Spine / Left Page -->
+  <path d="M 28 36 C 42 34, 58 38, 64 44 L 64 96 C 58 90, 42 86, 28 88 Z" fill="#1e293b" stroke="#6366f1" stroke-width="2.5" />
+  
+  <!-- Right Page -->
+  <path d="M 100 36 C 86 34, 70 38, 64 44 L 64 96 C 70 90, 86 86, 100 88 Z" fill="#1e293b" stroke="#6366f1" stroke-width="2.5" />
+
+  <!-- Center divider -->
+  <line x1="64" y1="44" x2="64" y2="96" stroke="#818cf8" stroke-width="2.5" />
+
+  <!-- Page Lines (Left - Original Japanese/Raw) -->
+  <line x1="36" y1="52" x2="56" y2="52" stroke="#64748b" stroke-width="2" stroke-linecap="round" />
+  <line x1="36" y1="62" x2="54" y2="62" stroke="#64748b" stroke-width="2" stroke-linecap="round" />
+  <line x1="36" y1="72" x2="56" y2="72" stroke="#64748b" stroke-width="2" stroke-linecap="round" />
+
+  <!-- Page Lines (Right - Translated VN/Golden AI) -->
+  <line x1="72" y1="52" x2="92" y2="52" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" />
+  <line x1="74" y1="62" x2="92" y2="62" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" />
+  <line x1="72" y1="72" x2="90" y2="72" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" />
+
+  <!-- AI Translation Sparkle Icon in Center -->
+  <path d="M 64 22 L 67 31 L 76 34 L 67 37 L 64 46 L 61 37 L 52 34 L 61 31 Z" fill="url(#sparkGrad)" />
+  <circle cx="86" cy="26" r="3" fill="#f43f5e" />
+</svg>

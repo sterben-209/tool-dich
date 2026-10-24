@@ -18,8 +18,19 @@ STOP_WORDS = {
     'She', 'He', 'They', 'It', 'We', 'You', 'I', 'My', 'Our', 'Your', 'His', 'Her',
     'The', 'This', 'That', 'These', 'Those', 'What', 'Where', 'When', 'Why', 'How',
     'Sau', 'Trước', 'Tuy', 'Nhưng', 'Bởi', 'Vì', 'Đột', 'Bỗng', 'Lúc', 'Khi',
-    'Chương', 'Lớp', 'Trường', 'Học', 'Tất', 'Mọi', 'Không', 'Có', 'Thế', 'Vậy'
+    'Chương', 'Lớp', 'Trường', 'Học', 'Tất', 'Mọi', 'Không', 'Có', 'Thế', 'Vậy',
+    'Một', 'Hai', 'Ba', 'Nửa', 'Hắn', 'Nàng', 'Nhờ', 'Tại', 'Đa', 'Con', 'Khổ'
 }
+
+def is_proper_name(name: str) -> bool:
+    """Kiểm tra xâu ký tự có phải là tên riêng hợp lệ (1-3 từ, mỗi từ viết hoa chữ đầu, không chứa stop words)"""
+    words = name.strip().split()
+    if not (1 <= len(words) <= 3):
+        return False
+    for w in words:
+        if not (w and w[0].isupper() and w not in STOP_WORDS and len(w) > 1):
+            return False
+    return True
 
 
 async def get_novel_characters(novel_id: str) -> List[Dict[str, Any]]:
@@ -216,35 +227,56 @@ async def scan_and_enrich_story_bible(novel_id: str, sample_text: Optional[str] 
             if name not in STOP_WORDS:
                 candidates[name]['count'] += 1
 
-    # c. Tìm kiếm qua tiếng Trung / Tiên hiệp (sư huynh, sư tỷ, sư muội, công tử, tiểu thư...)
-    cn_patterns = [
-        (r'([A-ZÀ-Ỹ][a-zà-ỹ]{2,15})\s*(?:sư muội|tiểu thư|sư tỷ|đạo cô)', 'female'),
-        (r'([A-ZÀ-Ỹ][a-zà-ỹ]{2,15})\s*(?:sư huynh|sư đệ|công tử|đạo huynh|chưởng môn|tông chủ)', 'male'),
-        (r'(?:sư muội|tiểu thư|sư tỷ|đạo cô)\s*([A-ZÀ-Ỹ][a-zà-ỹ]{2,15})', 'female'),
-        (r'(?:sư huynh|sư đệ|công tử|đạo huynh|chưởng môn|tông chủ)\s*([A-ZÀ-Ỹ][a-zà-ỹ]{2,15})', 'male')
+    # c. Tìm kiếm qua tiếng Trung / Tiên hiệp (sư huynh, sư tỷ, sư muội, Senior Brother, Junior Sister...)
+    cn_titles = [
+        ('tiên tử', 'female'), ('sư muội', 'female'), ('tiểu thư', 'female'), ('sư tỷ', 'female'), ('đạo cô', 'female'),
+        ('sư huynh', 'male'), ('sư đệ', 'male'), ('đại phu', 'male'), ('công tử', 'male'),
+        ('chưởng môn', 'male'), ('tông chủ', 'male'), ('trưởng lão', 'male'), ('đạo huynh', 'male'),
+        ('Junior Sister', 'female'), ('Senior Sister', 'female'), ('Martial Sister', 'female'), ('Fairy', 'female'),
+        ('Senior Brother', 'male'), ('Junior Brother', 'male'), ('Martial Brother', 'male'), ('Elder', 'male'), ('Sect Leader', 'male'), ('Doctor', 'male')
     ]
-    for p, g in cn_patterns:
-        for m in re.finditer(p, full_sample):
-            name = m.group(1)
-            if name not in STOP_WORDS:
+    for title, g in cn_titles:
+        # Sau tên: [Tên] [Title]
+        for m in re.finditer(rf'([A-ZÀ-Ỹ][\w]+(?:\s+[A-ZÀ-Ỹ][\w]+){{0,2}})\s+{re.escape(title)}\b', full_sample):
+            name = m.group(1).strip()
+            if is_proper_name(name):
+                candidates[name]['count'] += 2
+                if g == 'female':
+                    candidates[name]['female_score'] += 3
+                else:
+                    candidates[name]['male_score'] += 3
+        # Trước tên: [Title] [Tên]
+        for m in re.finditer(rf'\b{re.escape(title)}\s+([A-ZÀ-Ỹ][\w]+(?:\s+[A-ZÀ-Ỹ][\w]+){{0,2}})', full_sample):
+            name = m.group(1).strip()
+            if is_proper_name(name):
                 candidates[name]['count'] += 2
                 if g == 'female':
                     candidates[name]['female_score'] += 3
                 else:
                     candidates[name]['male_score'] += 3
 
-    # 2. Suy luận giới tính qua đại từ ngữ nghĩa lân cận (she/her vs he/his)
+    # d. Tìm kiếm danh từ riêng viết hoa 2-3 từ (Proper Names) xuất hiện lặp lại
+    for m in re.finditer(r'\b([A-ZÀ-Ỹ][\w]+(?:\s+[A-ZÀ-Ỹ][\w]+){1,2})\b', full_sample):
+        name = m.group(1).strip()
+        if is_proper_name(name):
+            candidates[name]['count'] += 1
+
+    # 2. Suy luận giới tính qua đại từ ngữ nghĩa lân cận (tiếng Anh & tiếng Việt)
     for name in list(candidates.keys()):
         # Chỉ xét các tên xuất hiện từ 2 lần trở lên
         if candidates[name]['count'] < 2:
             continue
 
-        # Quét câu chứa tên để đếm đại từ
-        for m in re.finditer(rf'\b{re.escape(name)}\b[^\.\?!]{{1,60}}\b(she|her|he|his|him)\b', full_sample, flags=re.IGNORECASE):
-            pron = m.group(1).lower()
-            if pron in ['she', 'her']:
+        # Quét ngữ cảnh lân cận chứa tên để đếm đại từ (tránh nhảy qua một tên riêng khác)
+        for m in re.finditer(rf'\b{re.escape(name)}\b(.{{1,160}}?)\b(she|her|he|his|him|hắn|chàng|nàng|huynh|muội)\b', full_sample, flags=re.IGNORECASE):
+            intervening = m.group(1)
+            words_in_between = [w for w in re.findall(r'\b[^\W\d_]+\b', intervening) if w and w[0].isupper() and w not in STOP_WORDS]
+            if words_in_between:
+                continue
+            pron = m.group(2).lower()
+            if pron in ['she', 'her', 'nàng', 'muội']:
                 candidates[name]['female_score'] += 1
-            elif pron in ['he', 'his', 'him']:
+            elif pron in ['he', 'his', 'him', 'hắn', 'chàng', 'huynh']:
                 candidates[name]['male_score'] += 1
 
     # 3. Phân tích thể loại và đề xuất cặp xưng hô chủ đạo
@@ -253,7 +285,7 @@ async def scan_and_enrich_story_bible(novel_id: str, sample_text: Optional[str] 
     detected_pronoun_pair = "tôi - cậu"
     world_setting = ""
 
-    if any(k in lower_sample for k in ['cultivator', 'qi', 'sect', 'dantian', 'linh khí', 'đan điền', 'tu tiên', 'tông môn']):
+    if any(k in lower_sample for k in ['cultivator', 'qi', 'sect', 'dantian', 'linh khí', 'đan điền', 'tu tiên', 'tông môn', 'chưởng môn', 'sư huynh', 'sư đệ', 'sư muội', 'tiên tử', 'trúc cơ', 'kim đan']):
         detected_genre = "xianxia"
         detected_pronoun_pair = "huynh - muội"
         world_setting = "Bối cảnh thế giới Tu Tiên / Tiên Hiệp. Xưng hô tôn trọng thứ bậc: huynh - muội, ta - ngươi, đạo hữu, tiền bối."
@@ -276,9 +308,30 @@ async def scan_and_enrich_story_bible(novel_id: str, sample_text: Optional[str] 
             hons = ', '.join(data['honorifics']) if data['honorifics'] else ""
             notes = f"Tần suất xuất hiện: {data['count']} lần. Hậu tố: {hons}" if hons else f"Tần suất: {data['count']} lần."
             
-            # Đề xuất xưng hô
-            p_self = "tôi"
-            p_other = "cậu" if gender == "female" else "cậu"
+            # Đề xuất xưng hô thích ứng theo thể loại và giới tính
+            if detected_genre == "xianxia":
+                if gender == "female":
+                    p_self = "muội"
+                    p_other = "huynh"
+                elif gender == "male":
+                    p_self = "huynh"
+                    p_other = "muội"
+                else:
+                    p_self = "ta"
+                    p_other = "ngươi"
+            elif detected_genre == "western_fantasy":
+                if gender == "female":
+                    p_self = "tôi"
+                    p_other = "cô"
+                elif gender == "male":
+                    p_self = "tôi"
+                    p_other = "anh"
+                else:
+                    p_self = "tôi"
+                    p_other = "ngài"
+            else:
+                p_self = "tôi"
+                p_other = "cậu"
 
             saved_char = await add_or_update_character(
                 novel_id=novel_id,
