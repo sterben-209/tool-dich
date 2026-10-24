@@ -130,25 +130,16 @@ class LLMRouter:
                 temperature=temperature
             )
 
-        # Nếu vẫn không có key hoặc thất bại -> Tự động Fallback sang Free AI (Không cần API key)
-        if not success and target_provider not in ["pollinations", "google_free", "gtx"]:
-            logger.info("Chuyển sang Free AI Provider (Pollinations.ai / Google Free - Không cần API Key)...")
+        # Nếu vẫn không có key hoặc thất bại -> Tự động Fallback sang Free Engine (Google GTX - 100% Ổn định, Siêu tốc, Không Cần API Key)
+        if not success and target_provider not in ["google_free", "gtx"]:
+            logger.info("Chuyển sang Google Translate Web GTX (Miễn Phí 100% - Không Cần API Key)...")
             success, text, meta = await self._call_provider(
-                provider="pollinations",
-                model="openai",
+                provider="google_free",
+                model="gtx-engine",
                 system_prompt=system_prompt,
                 user_content=user_content,
                 temperature=temperature
             )
-            if not success:
-                # Cuối cùng fallback sang Google Translate Web GTX
-                success, text, meta = await self._call_provider(
-                    provider="google_free",
-                    model="gtx-engine",
-                    system_prompt=system_prompt,
-                    user_content=user_content,
-                    temperature=temperature
-                )
             
         # Áp dụng Bộ Hậu Kỳ Văn Phong Toàn Hệ Thống (Chuẩn hóa từ mượn compa, đa nghĩa position/status, xưng hô giới tính và chú thích)
         if success and text:
@@ -405,10 +396,36 @@ class LLMRouter:
         }
 
         try:
-            async with httpx.AsyncClient(timeout=60.0) as client:
+            async with httpx.AsyncClient(timeout=45.0) as client:
                 resp = await client.post(url, json=payload)
                 if resp.status_code == 200:
                     text = resp.text.strip()
+                    
+                    # Kiểm tra xem có bị trả về JSON hoặc thinking dump hay không
+                    if text.startswith("{") or text.startswith("["):
+                        try:
+                            data = json.loads(text)
+                            if isinstance(data, dict):
+                                extracted = data.get("content") or data.get("text") or (data.get("message") and data["message"].get("content"))
+                                if extracted and isinstance(extracted, str):
+                                    text = extracted.strip()
+                                else:
+                                    logger.warning(f"Pollinations trả về JSON reasoning không có content -> Fallback sang Google GTX...")
+                                    return await self._call_google_free(user_content)
+                        except Exception:
+                            pass
+                    
+                    # Lọc sạch các tag <think>...</think> nếu là reasoning model
+                    if "<think>" in text and "</think>" in text:
+                        text = re.sub(r'<think>.*?</think>', '', text, flags=re.DOTALL).strip()
+                    elif text.startswith("<think>"):
+                        text = re.sub(r'^<think>.*?(?:\n\n|\Z)', '', text, flags=re.DOTALL).strip()
+                        
+                    # Nếu text rỗng hoặc vẫn dính cấu trúc JSON rác
+                    if not text or text.startswith('{"role"') or '"reasoning":' in text[:200]:
+                        logger.warning("Pollinations text không hợp lệ -> Fallback sang Google GTX...")
+                        return await self._call_google_free(user_content)
+
                     elapsed = time.time() - start_time
                     return True, text, {
                         "provider": "pollinations",

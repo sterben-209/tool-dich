@@ -1,4 +1,5 @@
 import re
+import json
 from typing import List, Dict, Optional, Any
 from app.core.logger import logger
 from app.engine.cleaner.entity_annotator import annotate_text_sync
@@ -435,6 +436,15 @@ def post_edit_translation(
             .replace('\ufeff', '')
             .replace('\xa0', ' ')
     )
+
+    # 0.1 Loại bỏ JSON rác / thinking reasoning leak nếu lọt qua LLM
+    if text.strip().startswith("{") and ('"role":' in text or '"reasoning":' in text):
+        try:
+            parsed = json.loads(text.strip())
+            if isinstance(parsed, dict) and parsed.get("content"):
+                text = str(parsed["content"])
+        except Exception:
+            pass
 
     # Trích xuất danh sách nhân vật nữ động từ Story Bible nếu có
     female_names = []
