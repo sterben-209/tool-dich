@@ -81,6 +81,83 @@ function switchIngestionTab(tab) {
   }
 }
 
+async function previewWebCrawl() {
+  const urlInput = document.getElementById("crawl-url-input");
+  const maxChapInput = document.getElementById("crawl-max-chapters");
+  const btn = document.getElementById("btn-preview-crawl");
+  const previewBox = document.getElementById("crawl-preview-box");
+  const progressBox = document.getElementById("crawl-progress-box");
+  const statusText = document.getElementById("crawl-status-text");
+
+  const url = urlInput ? urlInput.value.trim() : "";
+  if (!url) {
+    showToast("Vui lòng nhập liên kết trang truyện cần xem trước", "error");
+    return;
+  }
+
+  const maxChapters = parseInt(maxChapInput ? maxChapInput.value : 15, 10) || 15;
+
+  btn.disabled = true;
+  btn.innerHTML = `<span>⏳</span> Đang đọc...`;
+  if (progressBox) progressBox.style.display = "block";
+  if (statusText) statusText.textContent = "⏳ Đang kết nối máy chủ nguồn, đọc cấu trúc truyện và nhận diện ngôn ngữ...";
+  if (previewBox) previewBox.style.display = "none";
+
+  try {
+    const res = await fetch("/api/crawler/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: url,
+        max_chapters: Math.min(maxChapters, 5)
+      })
+    });
+    const json = await res.json();
+    if (json.success) {
+      const d = json.data;
+      if (progressBox) progressBox.style.display = "none";
+      if (previewBox) {
+        previewBox.style.display = "block";
+        const chaptersHtml = (d.chapters_preview || []).map((c, i) => `
+          <li style="color: var(--text-secondary); font-size: 0.85rem; padding: 0.25rem 0; border-bottom: 1px dashed var(--border-subtle);">
+            ${i + 1}. <strong style="color: var(--text-primary);">${escapeHtml(c.title)}</strong> (${c.length} ký tự)
+          </li>
+        `).join("");
+
+        previewBox.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.8rem; flex-wrap: wrap; gap: 0.5rem;">
+            <div>
+              <h4 style="font-size: 1.15rem; font-weight: 700; color: var(--accent-cyan); margin-bottom: 0.2rem;">${escapeHtml(d.title)}</h4>
+              <p style="font-size: 0.88rem; color: var(--text-secondary);">Tác giả: <b>${escapeHtml(d.author)}</b> | Tìm thấy: <b>${d.total_chapters} chương</b></p>
+            </div>
+            <span class="badge badge-cyan" style="font-size: 0.82rem;">${escapeHtml(d.lang_name)}</span>
+          </div>
+          <div style="margin-bottom: 1rem;">
+            <p style="font-size: 0.82rem; font-weight: 600; color: var(--text-dim); text-transform: uppercase; margin-bottom: 0.4rem;">Xem trước các chương:</p>
+            <ul style="list-style: none; padding-left: 0; max-height: 140px; overflow-y: auto;">
+              ${chaptersHtml}
+            </ul>
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 0.6rem;">
+            <button type="button" onclick="document.getElementById('crawl-preview-box').style.display='none'" class="btn btn-secondary btn-sm">Đóng</button>
+            <button type="button" onclick="triggerWebCrawl()" class="btn btn-primary btn-sm">🚀 Xác Nhận Cào Toàn Bộ Vào Tủ Sách</button>
+          </div>
+        `;
+      }
+      showToast(`✓ Đã đọc thông tin truyện: ${d.title} (${d.lang_name})`, "success");
+    } else {
+      showToast(json.detail || "Không đọc được dữ liệu từ link này", "error");
+      if (statusText) statusText.textContent = `❌ ${json.detail || "Lỗi xem trước"}`;
+    }
+  } catch (err) {
+    showToast("Lỗi kết nối khi xem trước truyện", "error");
+    if (statusText) statusText.textContent = "❌ Không thể kết nối tới máy chủ nguồn";
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `🔍 Xem Trước`;
+  }
+}
+
 async function triggerWebCrawl() {
   const urlInput = document.getElementById("crawl-url-input");
   const maxChapInput = document.getElementById("crawl-max-chapters");
@@ -116,6 +193,8 @@ async function triggerWebCrawl() {
       showToast(`🎉 Cào thành công bộ truyện "${data.title}" (${data.total_chapters} chương, ${data.source_lang.toUpperCase()})!`, "success");
       if (urlInput) urlInput.value = "";
       if (progressBox) progressBox.style.display = "none";
+      const previewBox = document.getElementById("crawl-preview-box");
+      if (previewBox) previewBox.style.display = "none";
       await loadNovels();
     } else {
       showToast(json.detail || "Lỗi khi cào truyện từ link web", "error");
@@ -175,10 +254,36 @@ function initUpload() {
     }
   };
 
+  // Support Ctrl+V paste of screenshot on Dashboard
+  window.addEventListener("paste", (e) => {
+    // Only trigger if dashboard upload form is visible and not typing in text input
+    if (document.getElementById("upload-form")?.style.display === "none") return;
+    if (document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA")) return;
+    const items = (e.clipboardData || (e.originalEvent && e.originalEvent.clipboardData))?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type && item.type.indexOf("image") !== -1) {
+        const blob = item.getAsFile();
+        if (blob) {
+          const file = new File([blob], `screenshot_${Date.now()}.png`, { type: blob.type });
+          const dt = new DataTransfer();
+          dt.items.add(file);
+          fileInput.files = dt.files;
+          document.getElementById("selected-file-name").textContent = `📷 Ảnh chụp Clipboard: ${file.name} (${(file.size / 1024).toFixed(1)} KB) - Tự động chạy OCR`;
+          if (titleInput && !titleInput.value) {
+            titleInput.value = "Bản Dịch OCR " + new Date().toLocaleDateString("vi-VN");
+          }
+          showToast("📷 Đã nhận diện ảnh từ clipboard! Nhấn 'Nạp Truyện' để chạy OCR.", "info");
+        }
+        break;
+      }
+    }
+  });
+
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (!fileInput.files.length) {
-      showToast("Vui lòng kéo thả hoặc chọn file tiểu thuyết (.txt / .pdf)", "error");
+      showToast("Vui lòng kéo thả hoặc chọn file tiểu thuyết (.epub / .txt / .pdf / ảnh scan)", "error");
       return;
     }
 
@@ -1528,6 +1633,19 @@ function applyOcrToLeftPane() {
     const wordCount = document.getElementById("orig-word-count");
     if (wordCount) {
       wordCount.textContent = `${extractedText.length} chữ`;
+    }
+
+    // Persist OCR original text to backend database for current chapter
+    if (currentChapterId) {
+      fetch(`/api/novels/chapter/${currentChapterId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ original_text: extractedText })
+      }).then(() => {
+        showToast("💾 Đã tự động cập nhật văn bản gốc chương vào cơ sở dữ liệu!", "success");
+      }).catch(err => {
+        console.error("Lỗi cập nhật original_text:", err);
+      });
     }
 
     showToast("📋 Đã chèn văn bản OCR vào khung nguyên tác!", "success");

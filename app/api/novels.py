@@ -29,6 +29,7 @@ router = APIRouter(prefix="/api/novels", tags=["Novels"])
 class ChapterUpdatePayload(BaseModel):
     translated_title: Optional[str] = None
     translated_text: Optional[str] = None
+    original_text: Optional[str] = None
 
 
 class CharacterPayload(BaseModel):
@@ -230,6 +231,9 @@ async def update_chapter_content(chapter_id: str, payload: ChapterUpdatePayload)
             updates.append("translated_text = ?")
             params.append(payload.translated_text)
             updates.append("status = 'completed'")
+        if payload.original_text is not None:
+            updates.append("original_text = ?")
+            params.append(payload.original_text)
             
         if not updates:
             return {"success": True, "message": "Không có gì thay đổi."}
