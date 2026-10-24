@@ -6,7 +6,7 @@
   <title>Trình Đọc & Biên Tập Đối Chiếu - Tool Dịch</title>
   <link rel="stylesheet" href="/static/css/style.css">
 </head>
-<body class="reader-page">
+<body class="reader-mode reader-page">
   <header>
     <div class="navbar">
       <a href="/" class="brand">
@@ -226,7 +226,7 @@
   </div>
 
   <!-- Story Bible (Hồ Sơ Nhân Vật & Bối Cảnh) Modal -->
-  <div id="modal-story-bible" class="modal-backdrop" style="display: none;">
+  <div id="modal-story-bible" class="modal-backdrop" style="display: none;" onclick="if(event.target===this)closeStoryBibleModal()">
     <div class="modal-card" style="max-width: 760px; width: 95%;">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.2rem;">
         <div style="display: flex; align-items: center; gap: 0.6rem;">

@@ -78,7 +78,7 @@ class TestToolDichCore(unittest.IsolatedAsyncioTestCase):
 
     def test_post_editor_dynamic_story_bible(self):
         from app.engine.cleaner.post_editor import post_edit_translation
-        sample = 'Horikita trừng mắt: "Anh đâm tôi bằng thước xoay toán học, bạn có biết là đau lắm không?"'
+        sample = 'Horikita trừng mắt: "Anh đâm tôi bằng thước xoay toán học, bạn có biết là đau lắm không? Tôi sợ làm anh tức giận và phải ngả mũ chào anh ấy."'
         chars = [{"name": "Horikita", "gender": "female"}]
         refined = post_edit_translation(sample, novel_characters=chars, pronoun_pair="tôi - cậu")
         self.assertIn("compa", refined)
@@ -87,6 +87,10 @@ class TestToolDichCore(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Anh đâm tôi", refined)
         self.assertIn("cậu có biết", refined)
         self.assertNotIn("bạn có biết", refined)
+        self.assertIn("sợ làm cậu tức giận", refined)
+        self.assertNotIn("sợ làm anh tức giận", refined)
+        self.assertIn("thầm khâm phục cậu ấy", refined)
+        self.assertNotIn("phải phải", refined)
 
     async def test_narrative_memory_and_optimization(self):
         from app.engine.cleaner.narrative_memory import (

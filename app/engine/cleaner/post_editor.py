@@ -88,11 +88,23 @@ SYSTEMIC_IDIOM_RULES = [
     (r"\bnhận\s+lời\s+đề\s+nghị\s+của\s+anh\b(?=.*(?:Hirata|bạn\s+cùng\s+lớp))", "đồng ý đi cùng cậu ấy"),
     (r"\bmắt\s+anh\s+ấy\s+chạm\s+mắt\s+tôi\b", "ánh mắt cậu ấy chạm phải ánh mắt tôi"),
     (r"\bAnh\s+ấy\s+hiểu\s+lời\s+kêu\s+gọi\s+của\s+tôi\b", "Cậu ấy đã hiểu được tín hiệu của tôi"),
-    (r"\bngả\s+mũ\s+chào\s+(?:anh|cậu)\s+ấy\b", "phải thầm khâm phục cậu ấy"),
+    (r"\bngả\s+mũ\s+chào\s+(?:anh|cậu)\s+ấy\b", "thầm khâm phục cậu ấy"),
     (r"\bỜ\.\s*Horikita\s+đã\s+quá\s+quên\s+mất\b", "Horikita quả nhiên đã quên bẵng mất"),
     (r"\bđồ\s+dùng\s+từ\s+cửa\s+hàng\s+tiện\s+lợi\b", "đồ ăn từ cửa hàng tiện lợi"),
     (r"\bmột\s+người\s+đàn\s+ông\s+trẻ\s+tuổi\b", "một chàng trai trẻ"),
     (r"\bnhững\s+người\s+đàn\s+ông\s+trẻ\s+tuổi\b", "những chàng trai trẻ"),
+
+    # Khử văn phong dịch thô máy móc phổ quát (Universal Anti-MT Phrasing)
+    (r"\bý\s+kiến\s+trung\s+thực\s+của\s+(?:bạn|cậu)\b", "suy nghĩ thật lòng của cậu"),
+    (r"\bLàm\s+người\s+là\s+không\s+bình\s+đẳng\b", "Đã là con người thì vốn dĩ bất bình đẳng"),
+    (r"\blàm\s+người\s+là\s+không\s+bình\s+đẳng\b", "đã là con người thì vốn dĩ bất bình đẳng"),
+    (r"\bBình\s+đẳng\s+không\s+tồn\s+tại\b", "Bình đẳng là điều không tồn tại"),
+    (r"\bbình\s+đẳng\s+không\s+tồn\s+tại\b", "bình đẳng là điều không tồn tại"),
+    (r"\btránh\s+mắt\s+đi\b", "lảng tránh ánh nhìn"),
+    (r"\bthức\s+tỉnh\s+trong\s+vòng\b", "thức dậy trong vòng"),
+    (r"\bban\s+hành\s+hình\s+phạt\s+bổ\s+sung\b", "tăng thêm hình phạt"),
+    (r"\b(các|những)\s+sinh\s+viên\s+đứng\s+dậy\b", r"\1 học sinh đứng dậy"),
+    (r"\bsinh\s+viên\s+lớp\s+([A-D0-9]+)\b", r"học sinh lớp \1"),
 ]
 
 # ==============================================================================
@@ -270,6 +282,11 @@ def refiner_fix_dialogue_pronoun_gender(
     text = re.sub(r'Anh\s+có\s+chịu\s+trách\s+nhiệm\b', 'Cậu có chịu trách nhiệm', text)
     text = re.sub(r'anh\s+có\s+chịu\s+trách\s+nhiệm\b', 'cậu có chịu trách nhiệm', text)
 
+    # Khử lỗi nhầm 'anh' trong đối thoại đời thường / học đường
+    text = re.sub(r'\b(sợ\s+làm|sợ|làm|khiến|để)\s+anh\s+(tức\s+giận|giận|phật\s+ý|bực)\b', r'\1 cậu \2', text, flags=re.IGNORECASE)
+    text = re.sub(r'\b(?:nói|bảo|hỏi)\s+với\s+anh\b', 'nói với cậu', text, flags=re.IGNORECASE)
+    text = re.sub(r'\b(?:trách|đổ\s+lỗi\s+cho)\s+anh\b', 'trách cậu', text, flags=re.IGNORECASE)
+
     for fname in target_females:
         text = re.sub(rf'\banh\s+{re.escape(fname)}\b', rf'cậu {fname}', text, flags=re.IGNORECASE)
         text = re.sub(rf'\bAnh\s+{re.escape(fname)}\b', rf'Cậu {fname}', text)
@@ -386,6 +403,17 @@ def refiner_merge_orphan_dialogue_tags(text: str) -> str:
     return "\n\n".join(merged)
 
 
+def deduplicate_consecutive_words(text: str) -> str:
+    """
+    Khử triệt để các từ lặp cơ học do va chạm thế chỗ regex hoặc lỗi dịch máy.
+    Ví dụ: 'phải phải' -> 'phải', 'đã đã' -> 'đã', 'là là' -> 'là'
+    """
+    pattern = r'\b(phải|là|đã|rất|những|các|sẽ|vẫn|đang|vừa|cũng|thì|mà|rằng|và)\s+\1\b'
+    text = re.sub(pattern, r'\1', text, flags=re.IGNORECASE)
+    text = re.sub(pattern, r'\1', text, flags=re.IGNORECASE)
+    return text
+
+
 def post_edit_translation(
     text: str,
     glossary_items: Optional[List[Dict[str, str]]] = None,
@@ -398,6 +426,15 @@ def post_edit_translation(
     """
     if not text:
         return ""
+
+    # 0. Làm sạch ký tự vô hình từ OCR / định dạng web (Zero-Width Spaces, NBSP, BOM)
+    text = (
+        text.replace('\u200b', '')
+            .replace('\u200c', '')
+            .replace('\u200d', '')
+            .replace('\ufeff', '')
+            .replace('\xa0', ' ')
+    )
 
     # Trích xuất danh sách nhân vật nữ động từ Story Bible nếu có
     female_names = []
@@ -430,5 +467,8 @@ def post_edit_translation(
             if orig and trans and orig.lower() in text.lower():
                 pattern = re.compile(re.escape(orig), re.IGNORECASE)
                 text = pattern.sub(trans, text)
+
+    # 8. Khử từ lặp cơ học sau toàn bộ các khâu thế chỗ
+    text = deduplicate_consecutive_words(text)
 
     return text
