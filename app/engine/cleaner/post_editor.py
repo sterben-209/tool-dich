@@ -462,6 +462,38 @@ def refiner_merge_orphan_dialogue_tags(text: str) -> str:
     return "\n\n".join(merged)
 
 
+def apply_only_outside_quotes(text: str, fixes: List[Tuple[Any, str]]) -> str:
+    """
+    Áp dụng danh sách regex fixes CHỈ trên phần dẫn truyện (narration prose),
+    bảo vệ 100% lời thoại bên trong dấu ngoặc kép / ngoặc thoại («...», “...”, 「...», 『...』, "...")
+    để không làm biến dạng lời nói trực tiếp của nhân vật.
+    """
+    quote_pattern = r'(「[^」]*」|『[^』]*』|“[^”]*”|"[^"\n]*"|«[^»]*»)'
+    parts = re.split(quote_pattern, text)
+    processed_parts = []
+    for part in parts:
+        if not part:
+            continue
+        is_quote = (
+            (part.startswith("「") and part.endswith("」")) or
+            (part.startswith("『") and part.endswith("』")) or
+            (part.startswith("“") and part.endswith("”")) or
+            (part.startswith('"') and part.endswith('"')) or
+            (part.startswith("«") and part.endswith("»"))
+        )
+        if is_quote:
+            processed_parts.append(part)
+        else:
+            subbed = part
+            for pat, repl in fixes:
+                if isinstance(pat, str):
+                    subbed = re.sub(pat, repl, subbed)
+                else:
+                    subbed = pat.sub(repl, subbed)
+            processed_parts.append(subbed)
+    return "".join(processed_parts)
+
+
 def harmonize_narrative_pov(text: str, dominant_pov: Optional[str] = None) -> str:
     """
     Chuẩn hóa ngôi kể (Point of View), giải quyết triệt để lỗi loạn ngôi kể
@@ -470,40 +502,39 @@ def harmonize_narrative_pov(text: str, dominant_pov: Optional[str] = None) -> st
     hoặc đã được phát hiện dominant_pov='first_person' từ bản gốc),
     các câu miêu tả trạng thái sinh học / cảm giác của nhân vật chính bị máy dịch nhầm thành 'anh ta'
     sẽ được đồng bộ về ngôi thứ nhất.
+    ĐẶC BIỆT: Áp dụng qua apply_only_outside_quotes để bảo vệ 100% lời thoại trong ngoặc kép.
     """
     first_person_count = len(re.findall(r'\b(?:tôi|mình|tớ)\b', text, flags=re.IGNORECASE))
     if dominant_pov != "first_person" and first_person_count < 3:
         return text
 
     pov_fixes = [
-        (r'\bAnh\s+cảm\s+thấy\s+mặt\s+đất\b', 'Tôi cảm thấy mặt đất'),
-        (r'\banh\s+cảm\s+thấy\s+mặt\s+đất\b', 'tôi cảm thấy mặt đất'),
-        (r'\bAnh\s+ta\s+ho\s+ra\b', 'Tôi ho ra'),
-        (r'\banh\s+ta\s+ho\s+ra\b', 'tôi ho ra'),
-        (r'\bAnh\s+ta\s+chảy\s+máu\b', 'Máu chảy ra từ người tôi'),
-        (r'\banh\s+ta\s+chảy\s+máu\b', 'máu chảy ra từ người tôi'),
-        (r'\bcơ\s+thể\s+gục\s+xuống\s+của\s+anh\s+ta\b', 'cơ thể đang gục xuống của tôi'),
-        (r'\bcủa\s+anh\s+ta\s+ướt\s+sũng\b', 'của tôi ướt sũng'),
-        (r'\bTrong\s+tầm\s+nhìn\s+mờ\s+ảo\s+của\s+anh\s+ta\b', 'Trong tầm nhìn mờ ảo của tôi'),
-        (r'\bAnh\s+ta\s+nhận\s+ra\b', 'Tôi nhận ra'),
-        (r'\banh\s+ta\s+nhận\s+ra\b', 'tôi nhận ra'),
-        (r'\bAnh\s+ta\s+cố\s+gắng\b', 'Tôi cố gắng'),
-        (r'\banh\s+ta\s+cố\s+gắng\b', 'tôi cố gắng'),
-        (r'\bAnh\s+ta\s+không\s+thể\b', 'Tôi không thể'),
-        (r'\banh\s+ta\s+không\s+thể\b', 'tôi không thể'),
-        (r'\bTrong\s+đầu\s+anh\s+ta\b', 'Trong đầu tôi'),
-        (r'\bSuy\s+nghĩ\s+của\s+anh\s+ta\b', 'Suy nghĩ của tôi'),
-        (r'\bÁnh\s+mắt\s+của\s+anh\s+ta\b', 'Ánh mắt của tôi'),
-        (r'\bBàn\s+tay\s+của\s+anh\s+ta\b', 'Bàn tay tôi'),
-        (r'\bbàn\s+tay\s+của\s+anh\s+ta\b', 'bàn tay tôi'),
-        (r'\bĐôi\s+chân\s+của\s+anh\s+ta\b', 'Đôi chân tôi'),
-        (r'\bđôi\s+chân\s+của\s+anh\s+ta\b', 'đôi chân tôi'),
-        (r'\bTrước\s+mắt\s+anh\s+ta\b', 'Trước mắt tôi'),
-        (r'\btrước\s+mắt\s+anh\s+ta\b', 'trước mắt tôi'),
+        (re.compile(r'\bAnh\s+cảm\s+thấy\s+mặt\s+đất\b'), 'Tôi cảm thấy mặt đất'),
+        (re.compile(r'\banh\s+cảm\s+thấy\s+mặt\s+đất\b'), 'tôi cảm thấy mặt đất'),
+        (re.compile(r'\bAnh\s+ta\s+ho\s+ra\b'), 'Tôi ho ra'),
+        (re.compile(r'\banh\s+ta\s+ho\s+ra\b'), 'tôi ho ra'),
+        (re.compile(r'\bAnh\s+ta\s+chảy\s+máu\b'), 'Máu chảy ra từ người tôi'),
+        (re.compile(r'\banh\s+ta\s+chảy\s+máu\b'), 'máu chảy ra từ người tôi'),
+        (re.compile(r'\bcơ\s+thể\s+gục\s+xuống\s+của\s+anh\s+ta\b'), 'cơ thể đang gục xuống của tôi'),
+        (re.compile(r'\bcủa\s+anh\s+ta\s+ướt\s+sũng\b'), 'của tôi ướt sũng'),
+        (re.compile(r'\bTrong\s+tầm\s+nhìn\s+mờ\s+ảo\s+của\s+anh\s+ta\b'), 'Trong tầm nhìn mờ ảo của tôi'),
+        (re.compile(r'\bAnh\s+ta\s+nhận\s+ra\b'), 'Tôi nhận ra'),
+        (re.compile(r'\banh\s+ta\s+nhận\s+ra\b'), 'tôi nhận ra'),
+        (re.compile(r'\bAnh\s+ta\s+cố\s+gắng\b'), 'Tôi cố gắng'),
+        (re.compile(r'\banh\s+ta\s+cố\s+gắng\b'), 'tôi cố gắng'),
+        (re.compile(r'\bAnh\s+ta\s+không\s+thể\b'), 'Tôi không thể'),
+        (re.compile(r'\banh\s+ta\s+không\s+thể\b'), 'tôi không thể'),
+        (re.compile(r'\bTrong\s+đầu\s+anh\s+ta\b'), 'Trong đầu tôi'),
+        (re.compile(r'\bSuy\s+nghĩ\s+của\s+anh\s+ta\b'), 'Suy nghĩ của tôi'),
+        (re.compile(r'\bÁnh\s+mắt\s+của\s+anh\s+ta\b'), 'Ánh mắt của tôi'),
+        (re.compile(r'\bBàn\s+tay\s+của\s+anh\s+ta\b'), 'Bàn tay tôi'),
+        (re.compile(r'\bbàn\s+tay\s+của\s+anh\s+ta\b'), 'bàn tay tôi'),
+        (re.compile(r'\bĐôi\s+chân\s+của\s+anh\s+ta\b'), 'Đôi chân tôi'),
+        (re.compile(r'\bđôi\s+chân\s+của\s+anh\s+ta\b'), 'đôi chân tôi'),
+        (re.compile(r'\bTrước\s+mắt\s+anh\s+ta\b'), 'Trước mắt tôi'),
+        (re.compile(r'\btrước\s+mắt\s+anh\s+ta\b'), 'trước mắt tôi'),
     ]
-    for pattern, replacement in pov_fixes:
-        text = re.sub(pattern, replacement, text)
-    return text
+    return apply_only_outside_quotes(text, pov_fixes)
 
 
 def smooth_vietnamese_flow(text: str) -> str:

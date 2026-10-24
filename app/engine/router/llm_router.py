@@ -102,7 +102,8 @@ class LLMRouter:
         temperature: float = 0.3,
         glossary_items: Optional[List[Dict[str, str]]] = None,
         novel_characters: Optional[List[Dict[str, Any]]] = None,
-        pronoun_pair: Optional[str] = None
+        pronoun_pair: Optional[str] = None,
+        run_post_editor: bool = True
     ) -> Tuple[bool, str, Dict[str, Any]]:
         """Dịch văn bản với cơ chế tự động xoay key, fallback và hậu kỳ văn phong toàn hệ thống"""
         await self.reload_keys()
@@ -141,8 +142,8 @@ class LLMRouter:
                 temperature=temperature
             )
             
-        # Áp dụng Bộ Hậu Kỳ Văn Phong Toàn Hệ Thống (Chuẩn hóa từ mượn compa, đa nghĩa position/status, xưng hô giới tính và chú thích)
-        if success and text:
+        # Áp dụng Bộ Hậu Kỳ Văn Phong Toàn Hệ Thống (nếu được yêu cầu)
+        if success and text and run_post_editor:
             text = post_edit_translation(
                 text,
                 glossary_items=glossary_items,

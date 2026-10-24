@@ -118,13 +118,35 @@ GIAI ĐOẠN 5: THẨM ĐỊNH TOÀN VẸN & TÍNH NHẤT QUÁN (INTEGRITY & CON
         prompt += f"\n### CẶP ĐẠI TỪ XƯNG HÔ CHỦ ĐẠO:\nƯu tiên xưng hô: '{default_pronouns}' giữa các nhân vật cùng trang lứa/ngang hàng.\n"
 
     if story_characters:
-        females = [c["name"] for c in story_characters if c.get("gender") == "female"]
-        males = [c["name"] for c in story_characters if c.get("gender") == "male"]
-        prompt += "\n### HỒ SƠ NHÂN VẬT & GIỚI TÍNH (STORY BIBLE):\n"
+        females = []
+        males = []
+        prompt += "\n### HỒ SƠ NHÂN VẬT & QUAN HỆ XƯNG HÔ (STORY BIBLE):\n"
+        for c in story_characters:
+            name = c.get("name", "").strip()
+            if not name:
+                continue
+            gender = c.get("gender", "unknown")
+            gender_vn = "Nữ" if gender == "female" else ("Nam" if gender == "male" else "Khác")
+            if gender == "female":
+                females.append(name)
+            elif gender == "male":
+                males.append(name)
+
+            details = [f"Giới tính: {gender_vn}"]
+            if c.get("role"):
+                details.append(f"Vai trò: {c['role']}")
+            p_self = c.get("pronoun_self")
+            p_other = c.get("pronoun_other")
+            if p_self or p_other:
+                details.append(f"Tự xưng: '{p_self or '?'}' - Gọi đối phương: '{p_other or '?'}'")
+            if c.get("aliases"):
+                details.append(f"Tên khác: {c['aliases']}")
+            if c.get("notes"):
+                details.append(f"Ghi chú: {c['notes']}")
+            prompt += f"- {name} ({'; '.join(details)})\n"
+
         if females:
-            prompt += f"- Nhân vật NỮ (chú ý xưng hô, tuyệt đối không gọi là 'anh'): {', '.join(females)}\n"
-        if males:
-            prompt += f"- Nhân vật NAM: {', '.join(males)}\n"
+            prompt += f"LƯU Ý ĐẶC BIỆT VỚI NHÂN VẬT NỮ ({', '.join(females)}): TUYỆT ĐỐI KHÔNG xưng hô là 'anh', phải dùng đại từ nữ hoặc 'cậu/bạn/tôi'.\n"
 
     if glossary_items:
         prompt += "\n### DANH MỤC THUẬT NGỮ & TÊN RIÊNG BẮT BUỘC (GLOSSARY ENFORCEMENT):\n"

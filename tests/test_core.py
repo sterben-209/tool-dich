@@ -319,6 +319,73 @@ class TestToolDichCore(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(audit["applied_glossary_terms"], 1)
         self.assertIn("nền đất lạnh", final_text)
 
+    def test_dialogue_protection_in_pov_harmonizer(self):
+        """Kiểm tra tính năng bảo vệ 100% lời thoại trong ngoặc kép khi chuẩn hóa ngôi kể POV"""
+        from app.engine.cleaner.post_editor import harmonize_narrative_pov
+
+        sample = (
+            'Anh ta nhận ra mọi chuyện đã quá muộn.\n\n'
+            '“Anh ta nhận ra chúng ta rồi à?” Horikita lo lắng hỏi.\n\n'
+            'Anh cảm thấy mặt đất rung chuyển dữ dội.\n\n'
+            '「Anh cảm thấy mặt đất đang sụt lún không?」 Sudou hét lớn.'
+        )
+        harmonized = harmonize_narrative_pov(sample, dominant_pov="first_person")
+
+        # Câu dẫn truyện ngoài ngoặc kép phải được chuyển về ngôi thứ nhất
+        self.assertIn("Tôi nhận ra mọi chuyện đã quá muộn.", harmonized)
+        self.assertIn("Tôi cảm thấy mặt đất rung chuyển dữ dội.", harmonized)
+
+        # Lời thoại trong ngoặc kép tuyệt đối KHÔNG bị sửa đổi làm sai lệch câu hỏi thoại của nhân vật
+        self.assertIn('“Anh ta nhận ra chúng ta rồi à?”', harmonized)
+        self.assertIn('「Anh cảm thấy mặt đất đang sụt lún không?」', harmonized)
+
+    def test_full_character_dossier_in_system_prompt(self):
+        """Kiểm tra System Prompt tích hợp trọn vẹn hồ sơ nhân vật Story Bible (vai trò, xưng hô, ghi chú)"""
+        characters = [
+            {
+                "name": "Ayanokouji Kiyotaka",
+                "gender": "male",
+                "role": "Nhân vật chính",
+                "pronoun_self": "Tôi",
+                "pronoun_other": "Cậu",
+                "aliases": "Kiyotaka",
+                "notes": "Học sinh lớp D, kín tiếng, giấu thực lực"
+            },
+            {
+                "name": "Horikita Suzune",
+                "gender": "female",
+                "role": "Nữ chính",
+                "pronoun_self": "Tôi",
+                "pronoun_other": "Cậu",
+                "aliases": "Suzune",
+                "notes": "Học sinh lớp D, lạnh lùng"
+            }
+        ]
+        prompt = build_system_prompt(
+            genre="lightnovel",
+            source_lang="ja",
+            story_characters=characters,
+            default_pronouns="tôi - cậu"
+        )
+        self.assertIn("Ayanokouji Kiyotaka", prompt)
+        self.assertIn("Vai trò: Nhân vật chính", prompt)
+        self.assertIn("Tự xưng: 'Tôi' - Gọi đối phương: 'Cậu'", prompt)
+        self.assertIn("Học sinh lớp D, kín tiếng", prompt)
+        self.assertIn("Horikita Suzune", prompt)
+        self.assertIn("LƯU Ý ĐẶC BIỆT VỚI NHÂN VẬT NỮ (Horikita Suzune)", prompt)
+
+    def test_narrative_memory_json_sanitizer(self):
+        """Kiểm tra bộ khử độc Narrative Memory loại bỏ hoàn toàn JSON dump và markdown rác"""
+        from app.engine.cleaner.narrative_memory import sanitize_summary_text
+
+        raw_json_leak = '{"role": "assistant", "content": "Ayanokouji gặp Horikita trên xe buýt trường học."}'
+        cleaned = sanitize_summary_text(raw_json_leak)
+        self.assertEqual(cleaned, "Ayanokouji gặp Horikita trên xe buýt trường học.")
+
+        raw_markdown = "```markdown\nTóm tắt: Horikita từ chối lời đề nghị của Kushida.\n```"
+        cleaned_md = sanitize_summary_text(raw_markdown)
+        self.assertEqual(cleaned_md, "Horikita từ chối lời đề nghị của Kushida.")
+
 
 if __name__ == "__main__":
     unittest.main()

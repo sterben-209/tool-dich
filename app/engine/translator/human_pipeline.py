@@ -34,6 +34,7 @@ class ScenePerception:
 class PersonaBinding:
     """Kết quả Giai đoạn 2: Định vị xưng hô, hồ sơ nhân vật & quan hệ tình huống"""
     dominant_pair: str
+    characters: List[Dict[str, Any]] = field(default_factory=list)
     female_characters: List[str] = field(default_factory=list)
     male_characters: List[str] = field(default_factory=list)
     relationship_notes: List[str] = field(default_factory=list)
@@ -144,6 +145,7 @@ class HumanCognitivePipeline:
         logger.info(f"[Human Pipeline - Stage 2] Định vị xưng hô: Cặp chính='{pair}', Nữ={len(female_names)}, Nam={len(male_names)}")
         return PersonaBinding(
             dominant_pair=pair,
+            characters=novel_characters or [],
             female_characters=female_names,
             male_characters=male_names,
             relationship_notes=rel_notes
@@ -174,14 +176,13 @@ class HumanCognitivePipeline:
         if not translated_title:
             translated_title = original_title
 
-        # Xây dựng System Prompt nhận thức cho LLM
+        # Xây dựng System Prompt nhận thức cho LLM với hồ sơ nhân vật đầy đủ từ Story Bible
         system_prompt = build_system_prompt(
             genre=genre,
             source_lang=source_lang,
             glossary_items=glossary_items,
             context_summary=context_summary,
-            story_characters=[{"name": n, "gender": "female"} for n in binding.female_characters] +
-                             [{"name": n, "gender": "male"} for n in binding.male_characters],
+            story_characters=binding.characters,
             world_setting=world_setting,
             default_pronouns=binding.dominant_pair
         )
@@ -197,14 +198,16 @@ class HumanCognitivePipeline:
         full_system_prompt = system_prompt + cognitive_directive
 
         # Gọi Router dịch thuật (tự động xử lý xoay key và fallback Google GTX)
+        # run_post_editor=False để tránh thực thi lặp lại các khâu hậu kỳ vì Giai đoạn 4 & 5 sẽ xử lý chuyên sâu
         success, draft_text, meta = await llm_router.translate(
             system_prompt=full_system_prompt,
             user_content=original_text,
             provider=provider,
             model=model,
             glossary_items=glossary_items,
-            novel_characters=[{"name": n, "gender": "female"} for n in binding.female_characters],
-            pronoun_pair=binding.dominant_pair
+            novel_characters=binding.characters,
+            pronoun_pair=binding.dominant_pair,
+            run_post_editor=False
         )
 
         elapsed = round(time.time() - start_time, 2)
@@ -221,7 +224,22 @@ class HumanCognitivePipeline:
         GIAI ĐOẠN 4: Gọt Giũa Nhạc Điệu & Ngữ Cảm Tiếng Việt.
         Đọc lại bản dịch, gọt bỏ câu rườm rà, khử mùi dịch máy và cân bằng nhạc điệu.
         """
-        text = draft_text
+        # Làm sạch ký tự vô hình và trích xuất JSON nếu engine trả nhầm
+        text = (
+            draft_text.replace('\u200b', '')
+                      .replace('\u200c', '')
+                      .replace('\u200d', '')
+                      .replace('\ufeff', '')
+                      .replace('\xa0', ' ')
+        )
+        if text.strip().startswith("{") and ('"role":' in text or '"reasoning":' in text):
+            try:
+                import json
+                parsed = json.loads(text.strip())
+                if isinstance(parsed, dict) and parsed.get("content"):
+                    text = str(parsed["content"])
+            except Exception:
+                pass
 
         # 4.1 Chuẩn hóa ngôi kể POV nhất quán (khử hiện tượng anh ta vs tôi)
         if scene.dominant_pov == "first_person":

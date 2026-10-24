@@ -6,6 +6,27 @@ from app.core.logger import logger
 from app.core.database import get_db_connection
 
 
+def sanitize_summary_text(text: str) -> str:
+    """Loại bỏ markdown fences, JSON leakage hoặc cấu trúc rác từ summary"""
+    if not text:
+        return ""
+    text = text.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-zA-Z]*\n?", "", text)
+        text = re.sub(r"\n?```$", "", text).strip()
+    if text.startswith("{") and ('"role":' in text or '"content":' in text or '"reasoning":' in text):
+        try:
+            import json
+            parsed = json.loads(text)
+            if isinstance(parsed, dict):
+                text = parsed.get("content", "") or parsed.get("summary", "")
+        except Exception:
+            return ""
+    # Loại bỏ tiền tố không cần thiết
+    text = re.sub(r'^(?:Tóm tắt|Tóm lược|Tóm tắt chương):\s*', '', text, flags=re.IGNORECASE)
+    return text.strip()
+
+
 def extract_heuristic_summary(text: str, title: str, active_chars: Optional[List[str]] = None) -> str:
     """
     Rút trích tóm tắt 2 câu thông minh không cần gọi AI (0ms latency, 100% offline).
@@ -50,12 +71,10 @@ async def generate_and_save_chapter_summary(
 ) -> str:
     """
     Tự động sinh và lưu bản tóm tắt 2 câu của chương vào SQLite.
-    Ưu tiên gọi LLM siêu ngắn nếu online, tự động fallback sang Heuristic nếu offline.
+    Sử dụng Heuristic thông minh 0ms, 100% offline, kháng tuyệt đối lỗi JSON dump hoặc rò rỉ token.
     """
     if not translated_text:
         return ""
-
-    summary_text = ""
 
     # 1. Thu thập nhân vật xuất hiện trong chương
     active_chars = []
@@ -73,39 +92,11 @@ async def generate_and_save_chapter_summary(
     except Exception as e:
         logger.debug(f"Lỗi đọc novel_characters cho summary: {e}")
 
-    # 2. Thử tóm tắt bằng Free LLM / Pollinations nếu có thể (Timeout 3.0s)
-    if provider in ["pollinations", "gemini", "groq"]:
-        try:
-            # Lấy 1000 ký tự đầu và 800 ký tự cuối để làm mẫu tóm tắt
-            sample_snippet = translated_text[:1200] + "\n...\n" + translated_text[-800:]
-            prompt = (
-                f"Hãy đọc đoạn trích sau của chương '{chapter_title}' và tóm tắt đúng 2 câu ngắn gọn (tổng cộng dưới 35 từ) "
-                f"bằng tiếng Việt về: (1) Biến cố then chốt; (2) Trạng thái cuối của nhân vật. Không viết lời dẫn."
-            )
-            # Thử gọi pollinations nếu provider là pollinations
-            if provider == "pollinations":
-                async with httpx.AsyncClient(timeout=3.0) as client:
-                    resp = await client.post(
-                        "https://text.pollinations.ai/",
-                        json={
-                            "messages": [
-                                {"role": "system", "content": prompt},
-                                {"role": "user", "content": sample_snippet}
-                            ],
-                            "model": "openai",
-                            "temperature": 0.2
-                        }
-                    )
-                    if resp.status_code == 200 and len(resp.text.strip()) > 15:
-                        summary_text = resp.text.strip().replace("\n", " ")
-        except Exception:
-            pass  # Fallback to heuristic
+    # 2. Sinh tóm tắt Heuristic thuần Việt gãy gọn (kháng rò rỉ JSON 100%)
+    summary_text = extract_heuristic_summary(translated_text, chapter_title, active_chars)
+    summary_text = sanitize_summary_text(summary_text)
 
-    # 3. Fallback Heuristic tức thì nếu chưa có summary
-    if not summary_text or len(summary_text) < 10:
-        summary_text = extract_heuristic_summary(translated_text, chapter_title, active_chars)
-
-    # 4. Lưu vào database
+    # 3. Lưu vào database
     summary_id = f"sum_{uuid.uuid4().hex[:8]}"
     chars_joined = ", ".join(active_chars)
     try:
@@ -185,7 +176,9 @@ async def get_rolling_narrative_context(
     if summaries:
         for s in summaries:
             title = s.get("translated_title") or s.get("title") or f"Chương {s['chapter_index']}"
-            lines.append(f"- {title}: {s['summary_text']}")
+            cleaned_sum = sanitize_summary_text(s.get("summary_text", ""))
+            if cleaned_sum:
+                lines.append(f"- {title}: {cleaned_sum}")
 
     if prev_tail:
         lines.append(f"- Đoạn kết thúc của chương trước ({prev_title}):\n  \"{prev_tail.strip()}\"")
