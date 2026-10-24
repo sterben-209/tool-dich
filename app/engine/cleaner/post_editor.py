@@ -106,6 +106,64 @@ SYSTEMIC_IDIOM_RULES = [
     (r"\bban\s+hành\s+hình\s+phạt\s+bổ\s+sung\b", "tăng thêm hình phạt"),
     (r"\b(các|những)\s+sinh\s+viên\s+đứng\s+dậy\b", r"\1 học sinh đứng dậy"),
     (r"\bsinh\s+viên\s+lớp\s+([A-D0-9]+)\b", r"học sinh lớp \1"),
+
+    # Bẫy dịch máy Light Novel & Action Scene Thô Lố
+    (r"\bĐiều\s+này\s+thực\s+sự\s+nguy\s+hiểm\b", "Phen này nguy to rồi"),
+    (r"\bđiều\s+này\s+thực\s+sự\s+nguy\s+hiểm\b", "phen này nguy to rồi"),
+    (r"\bmuốn\s+cắt\s+cổ\s+mình\b", "muốn cào xé cuống họng"),
+    (r"\bmuốn\s+cắt\s+cổ\s+bản\s+thân\b", "muốn cào xé cuống họng"),
+    (r"\bđây\s+là\s+máu\s+của\s+tôi\s+hết\b", "hóa ra đống này toàn là máu của mình sao"),
+    (r"\btoàn\s+bộ\s+là\s+máu\s+của\s+tôi\b", "toàn là máu của mình"),
+    (r"\bnguồn\s+sống\s+đang\s+dâng\s+lên\s+trong\s+cổ\s+họng\b", "nguồn sinh mệnh đang dâng trào nơi cuống họng"),
+    (r"\bnguồn\s+sống\s+trong\s+cổ\s+họng\b", "nguồn sinh mệnh nơi cuống họng"),
+    (r"\btôi\s+ho\s+và\s+khạc\s+ra\s+nguồn\s+sống\b", "tôi sặc sụa nôn ra từng ngụm sinh mệnh"),
+    (r"\bTôi\s+ho\s+và\s+khạc\s+ra\s+nguồn\s+sống\b", "Tôi sặc sụa nôn ra từng ngụm sinh mệnh"),
+    (r"\bbụng\s+(?:bị\s+)?rách\s+rồi\s+à\b", "bụng bị toác ra rồi à"),
+    (r"\bTôi\s+có\s+thể\s+dành\s+thời\s+gian\s+cho\s+tôi\s+không\b", "Cậu có thể dành cho tôi chút thời gian không"),
+    (r"\btôi\s+có\s+thể\s+dành\s+thời\s+gian\s+cho\s+tôi\s+không\b", "cậu có thể dành cho tôi chút thời gian không"),
+    (r"\bngười\s+ta\s+nói\s+rằng\s+nếu\s+một\s+phần\s+ba\s+lượng\s+máu\s+đó\s+tràn\s+ra\s+ngoài\s+có\s+thể\s+nguy\s+hiểm\b", "nghe nói nếu mất đi một phần ba lượng máu đó là nguy hiểm đến tính mạng"),
+    (r"\bTôi\s+có\s+thể\s+nghe\s+thấy\b", "Tôi nghe thấy"),
+    (r"\btôi\s+có\s+thể\s+nghe\s+thấy\b", "tôi nghe thấy"),
+    (r"\bTôi\s+có\s+thể\s+nhìn\s+thấy\b", "Tôi nhìn thấy"),
+    (r"\btôi\s+có\s+thể\s+nhìn\s+thấy\b", "tôi nhìn thấy"),
+    (r"\bTôi\s+có\s+thể\s+cảm\s+thấy\b", "Tôi cảm nhận được"),
+    (r"\btôi\s+có\s+thể\s+cảm\s+thấy\b", "tôi cảm nhận được"),
+    (r"\bkhông\s+có\s+cách\s+nào\s+khác\s+ngoài\s+việc\b", "chẳng còn cách nào khác ngoài"),
+    (r"\bkhông\s+có\s+cách\s+nào\s+khác\b", "chẳng còn cách nào khác"),
+    (r"\bkhông\s+thể\s+giúp\s+được\s+gì\b", "chẳng thể làm gì hơn"),
+    (r"\bĐiều\s+đó\s+không\s+thể\s+giúp\s+được\b", "Đành chịu thôi"),
+    (r"\bđiều\s+đó\s+không\s+thể\s+giúp\s+được\b", "đành chịu thôi"),
+    (r"\bThật\s+là\s+một\s+sự\s+cứu\s+rỗi\b", "Thật may quá"),
+    (r"\bthật\s+là\s+một\s+sự\s+cứu\s+rỗi\b", "thật may quá"),
+    (r"\blàm\s+cho\s+một\s+người\s+cảm\s+thấy\b", "khiến người ta cảm thấy"),
+    (r"\bnhư\s+thể\s+đang\s+nói\s+rằng\b", "như muốn nói rằng"),
+    (r"\bvới\s+một\s+nụ\s+cười\s+khổ\b", "nở nụ cười gượng"),
+    (r"\bcười\s+khổ\b", "cười gượng"),
+    (r"\bgật\s+đầu\s+một\s+cách\s+hài\s+lòng\b", "hài lòng gật đầu"),
+    (r"\bnhún\s+vai\s+một\s+cách\s+bất\s+lực\b", "bất lực nhún vai"),
+    (r"\blắc\s+đầu\s+một\s+cách\s+yếu\s+ớt\b", "uể oải lắc đầu"),
+    (r"\bkhông\s+khỏi\s+rùng\s+mình\b", "bất giác rùng mình"),
+    (r"\blưng\s+ướt\s+đẫm\s+mồ\s+hôi\s+lạnh\b", "sau lưng toát mồ hôi lạnh"),
+    (r"\btrái\s+tim\s+đập\s+thình\s+thịch\b", "tim đập loạn nhịp"),
+    (r"\bthở\s+phào\s+nhẹ\s+nhõm\b", "thở phào một hơi"),
+    (r"\bthở\s+dài\s+một\s+hơi\b", "thở dài thườn thượt"),
+    (r"\btầm\s+nhìn\s+dần\s+trở\s+nên\s+tối\s+sầm\b", "thị giác dần chìm vào bóng tối"),
+    (r"\bý\s+thức\s+dần\s+trôi\s+xa\b", "ý thức dần trôi vào hư vô"),
+    (r"\bkhóe\s+miệng\s+co\s+giật\b", "khóe môi giật giật"),
+    (r"\bkhông\s+biết\s+phải\s+làm\s+sao\b", "chẳng biết phải làm sao"),
+
+    # Bẫy dịch Tiên Hiệp / Cổ Phong Thô Lố
+    (r"\bnhững\s+người\s+bạn\s+đạo\b", "các vị đạo hữu"),
+    (r"\bngười\s+bạn\s+đạo\b", "đạo hữu"),
+    (r"\btúi\s+chứa\s+đồ\b", "túi trữ vật"),
+    (r"\bnhẫn\s+chứa\s+đồ\b", "nhẫn trữ vật"),
+    (r"\bvũ\s+khí\s+ma\s+thuật\b", "pháp bảo"),
+    (r"\bcấp\s+bậc\s+tu\s+luyện\b", "cảnh giới tu luyện"),
+    (r"\bđá\s+ma\s+thuật\b", "linh thạch"),
+    (r"\bcây\s+cỏ\s+linh\s+hồn\b", "linh thảo"),
+    (r"\bđộng\s+vật\s+quái\s+dị\b", "yêu thú"),
+    (r"\bsuy\s+nghĩ\s+tâm\s+linh\b", "thần thức"),
+    (r"\bý\s+thức\s+tinh\s+thần\b", "thần thức"),
 ]
 
 # ==============================================================================
@@ -404,6 +462,91 @@ def refiner_merge_orphan_dialogue_tags(text: str) -> str:
     return "\n\n".join(merged)
 
 
+def harmonize_narrative_pov(text: str) -> str:
+    """
+    Chuẩn hóa ngôi kể (Point of View), giải quyết triệt để lỗi loạn ngôi kể
+    (lúc 'tôi', lúc 'anh ta' trong cùng một đoạn độc thoại nội tâm hoặc miêu tả thể xác).
+    Nếu văn bản có dấu hiệu rõ ràng là ngôi kể thứ nhất ('tôi' hoặc 'mình' xuất hiện nhiều),
+    các câu miêu tả trạng thái sinh học / cảm giác của nhân vật chính bị máy dịch nhầm thành 'anh ta'
+    sẽ được đồng bộ về ngôi thứ nhất.
+    """
+    first_person_count = len(re.findall(r'\b(?:tôi|mình|tớ)\b', text, flags=re.IGNORECASE))
+    if first_person_count < 3:
+        return text
+
+    pov_fixes = [
+        (r'\bAnh\s+cảm\s+thấy\s+mặt\s+đất\b', 'Tôi cảm thấy mặt đất'),
+        (r'\banh\s+cảm\s+thấy\s+mặt\s+đất\b', 'tôi cảm thấy mặt đất'),
+        (r'\bAnh\s+ta\s+ho\s+ra\b', 'Tôi ho ra'),
+        (r'\banh\s+ta\s+ho\s+ra\b', 'tôi ho ra'),
+        (r'\bAnh\s+ta\s+chảy\s+máu\b', 'Máu chảy ra từ người tôi'),
+        (r'\banh\s+ta\s+chảy\s+máu\b', 'máu chảy ra từ người tôi'),
+        (r'\bcơ\s+thể\s+gục\s+xuống\s+của\s+anh\s+ta\b', 'cơ thể đang gục xuống của tôi'),
+        (r'\bcủa\s+anh\s+ta\s+ướt\s+sũng\b', 'của tôi ướt sũng'),
+        (r'\bTrong\s+tầm\s+nhìn\s+mờ\s+ảo\s+của\s+anh\s+ta\b', 'Trong tầm nhìn mờ ảo của tôi'),
+        (r'\bAnh\s+ta\s+nhận\s+ra\b', 'Tôi nhận ra'),
+        (r'\banh\s+ta\s+nhận\s+ra\b', 'tôi nhận ra'),
+        (r'\bAnh\s+ta\s+cố\s+gắng\b', 'Tôi cố gắng'),
+        (r'\banh\s+ta\s+cố\s+gắng\b', 'tôi cố gắng'),
+        (r'\bAnh\s+ta\s+không\s+thể\b', 'Tôi không thể'),
+        (r'\banh\s+ta\s+không\s+thể\b', 'tôi không thể'),
+        (r'\bTrong\s+đầu\s+anh\s+ta\b', 'Trong đầu tôi'),
+        (r'\bSuy\s+nghĩ\s+của\s+anh\s+ta\b', 'Suy nghĩ của tôi'),
+        (r'\bÁnh\s+mắt\s+của\s+anh\s+ta\b', 'Ánh mắt của tôi'),
+        (r'\bBàn\s+tay\s+của\s+anh\s+ta\b', 'Bàn tay tôi'),
+        (r'\bbàn\s+tay\s+của\s+anh\s+ta\b', 'bàn tay tôi'),
+        (r'\bĐôi\s+chân\s+của\s+anh\s+ta\b', 'Đôi chân tôi'),
+        (r'\bđôi\s+chân\s+của\s+anh\s+ta\b', 'đôi chân tôi'),
+        (r'\bTrước\s+mắt\s+anh\s+ta\b', 'Trước mắt tôi'),
+        (r'\btrước\s+mắt\s+anh\s+ta\b', 'trước mắt tôi'),
+    ]
+    for pattern, replacement in pov_fixes:
+        text = re.sub(pattern, replacement, text)
+    return text
+
+
+def smooth_vietnamese_flow(text: str) -> str:
+    """
+    Làm mượt câu văn tiếng Việt, gọt giũa cấu trúc bị động và các cụm từ máy móc
+    thường gặp trong Google Translate / MT.
+    """
+    flow_rules = [
+        # Gọt bớt 'một cách...'
+        (r'\bmột\s+cách\s+nhanh\s+chóng\b', 'nhanh chóng'),
+        (r'\bmột\s+cách\s+chậm\s+rãi\b', 'chậm rãi'),
+        (r'\bmột\s+cách\s+cẩn\s+thận\b', 'cẩn thận'),
+        (r'\bmột\s+cách\s+lặng\s+lẽ\b', 'lặng lẽ'),
+        (r'\bmột\s+cách\s+tự\s+nhiên\b', 'tự nhiên'),
+        (r'\bmột\s+cách\s+đột\s+ngột\b', 'đột ngột'),
+        (r'\bmột\s+cách\s+kỳ\s+lạ\b', 'kỳ lạ'),
+        (r'\bmột\s+cách\s+khó\s+khăn\b', 'khó nhọc'),
+        (r'\bmột\s+cách\s+dễ\s+dàng\b', 'dễ dàng'),
+        (r'\bmột\s+cách\s+bất\s+lực\b', 'bất lực'),
+        (r'\bmột\s+cách\s+bình\s+thản\b', 'thản nhiên'),
+        (r'\bmột\s+cách\s+chua\s+chát\b', 'chua chát'),
+        (r'\bmột\s+cách\s+mỉa\s+mai\b', 'mỉa mai'),
+
+        # Gọt bớt 'được cho là / được coi là'
+        (r'\bđược\s+cho\s+là\s+đã\b', 'nghe nói đã'),
+        (r'\bđược\s+cho\s+là\b', 'vốn được xem là'),
+        (r'\bđược\s+coi\s+là\b', 'được xem là'),
+
+        # Tinh chỉnh khẩu khí và liên từ
+        (r'\bvào\s+thời\s+điểm\s+này\b', 'lúc này'),
+        (r'\bvào\s+thời\s+điểm\s+đó\b', 'lúc bấy giờ'),
+        (r'\bngay\s+tại\s+thời\s+điểm\s+này\b', 'ngay lúc này'),
+        (r'\bở\s+thời\s+điểm\s+hiện\s+tại\b', 'hiện tại'),
+        (r'\btrên\s+thực\s+tế\b', 'thực ra'),
+        (r'\bnhư\s+là\s+một\s+kết\s+quả\b', 'hậu quả là'),
+        (r'\bcó\s+khả\s+năng\s+để\b', 'có thể'),
+        (r'\bđối\s+với\s+tôi\b', 'với tôi'),
+        (r'\bđối\s+với\s+cậu\b', 'với cậu'),
+    ]
+    for pattern, replacement in flow_rules:
+        text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
+    return text
+
+
 def deduplicate_consecutive_words(text: str) -> str:
     """
     Khử triệt để các từ lặp cơ học do va chạm thế chỗ regex hoặc lỗi dịch máy.
@@ -456,6 +599,12 @@ def post_edit_translation(
 
     # 2. Sửa từ mượn, thành ngữ và từ đa nghĩa
     text = refiner_clean_loanwords_and_polysemy(text)
+
+    # 2.1 Chuẩn hóa ngôi kể (Narrative POV Harmonization: chống loạn 'anh ta' vs 'tôi')
+    text = harmonize_narrative_pov(text)
+
+    # 2.2 Làm mượt câu văn tiếng Việt (De-passive & Flow Smoothing)
+    text = smooth_vietnamese_flow(text)
 
     # 3. Sửa lỗi đại từ nhân xưng giới tính trong đối thoại dựa theo Story Bible
     text = refiner_fix_dialogue_pronoun_gender(text, female_names=female_names, pronoun_pair=pronoun_pair)

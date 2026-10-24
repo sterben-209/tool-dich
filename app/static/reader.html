@@ -68,6 +68,10 @@
 
       <!-- Right: Action Buttons -->
       <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+        <button id="btn-engine-quick-status" onclick="openQuickEngineModal()" class="btn btn-secondary btn-sm" style="display: flex; align-items: center; gap: 0.4rem;" title="Xem hoặc đổi AI Engine (Gemini, DeepSeek, Google Free)">
+          <span id="engine-status-indicator" style="width: 8px; height: 8px; border-radius: 50%; background: #94a3b8;"></span>
+          <span id="engine-status-label" style="font-size: 0.8rem;">Đang tải Engine...</span>
+        </button>
         <button onclick="openStoryBibleModal()" class="btn btn-secondary btn-sm" title="Quản lý bối cảnh & danh sách nhân vật tự thân">
           🎭 Story Bible
         </button>
@@ -386,6 +390,50 @@
           <button onclick="closeOcrModal()" class="btn btn-secondary btn-sm">Đóng</button>
           <button onclick="applyOcrToLeftPane()" class="btn btn-primary btn-sm">📋 Chèn Vào Văn Bản Gốc Hiện Tại</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick AI Engine & Key Modal -->
+  <div id="modal-quick-engine" class="modal-backdrop" style="display: none;" onclick="if(event.target===this)closeQuickEngineModal()">
+    <div class="modal-card" style="max-width: 580px; width: 95%;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.2rem;">
+        <div style="display: flex; align-items: center; gap: 0.6rem;">
+          <span style="font-size: 1.4rem;">✨</span>
+          <h3 style="font-size: 1.2rem; font-weight: 700;">Nâng Cấp Chất Lượng Dịch Thuật</h3>
+        </div>
+        <button onclick="closeQuickEngineModal()" class="btn btn-secondary btn-sm" style="padding: 0.2rem 0.5rem;">✕</button>
+      </div>
+
+      <div style="background: rgba(56, 189, 248, 0.08); border: 1px solid var(--accent-cyan); border-radius: var(--radius-sm); padding: 1rem; margin-bottom: 1.2rem;">
+        <h4 style="color: var(--accent-cyan); font-size: 0.95rem; margin-bottom: 0.4rem; font-weight: 700;">💡 Dịch Hay Hơn Gấp 10 Lần Với Google Gemini AI</h4>
+        <p style="color: var(--text-secondary); font-size: 0.85rem; line-height: 1.5; margin: 0;">
+          Google Gemini 2.5 Flash dịch văn học cực kỳ mượt mà, hiểu sâu mạch truyện và sắc thái xưng hô. Bạn có thể lấy <b>API Key Hoàn Toàn Miễn Phí (100% Free)</b> tại Google AI Studio.
+        </p>
+      </div>
+
+      <div class="form-group" style="margin-bottom: 1rem;">
+        <label style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
+          <span style="font-weight: 600;">Google Gemini API Key:</span>
+          <a href="https://aistudio.google.com/apikey" target="_blank" style="color: var(--accent-cyan); font-size: 0.82rem; text-decoration: underline;">Lấy key miễn phí tại Google AI Studio ↗</a>
+        </label>
+        <input type="password" id="quick-gemini-key-input" class="form-control" placeholder="Dán API Key (AIzaSy...) vào đây">
+        <p style="color: var(--text-dim); font-size: 0.78rem; margin-top: 0.3rem;">Hỗ trợ dán nhiều key cách nhau bằng dấu phẩy để tự động xoay vòng.</p>
+      </div>
+
+      <div class="form-group" style="margin-bottom: 1rem;">
+        <label style="font-weight: 600; margin-bottom: 0.4rem;">Chọn Engine Ưu Tiên:</label>
+        <select id="quick-active-provider-select" class="form-control">
+          <option value="gemini">✨ Google Gemini 2.5 Flash (Khuyên dùng số 1 - Văn học xuất sắc)</option>
+          <option value="google_free">🌐 Google Translate GTX (Miễn phí - Không cần API Key)</option>
+          <option value="deepseek">🔥 DeepSeek-V3 / R1 (Cần DeepSeek API Key)</option>
+          <option value="groq">⚡ Groq Llama 3.3 70B (Siêu tốc - Miễn phí tại console.groq.com)</option>
+        </select>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1.5rem;">
+        <button type="button" onclick="closeQuickEngineModal()" class="btn btn-secondary">Đóng</button>
+        <button type="button" onclick="saveQuickEngineSettings()" class="btn btn-primary">💾 Lưu & Kích Hoạt Ngay</button>
       </div>
     </div>
   </div>

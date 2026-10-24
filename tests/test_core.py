@@ -239,5 +239,32 @@ class TestToolDichCore(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("spam", cleaned)
 
 
+    def test_literary_post_editor_refinements(self):
+        """Kiểm tra bộ lọc Hậu Kỳ Văn Học: chuẩn hóa ngôi kể POV, làm mượt câu văn và khử dịch thô"""
+        from app.engine.cleaner.post_editor import post_edit_translation
+
+        raw_sample = (
+            "Điều này thực sự nguy hiểm.\n\n"
+            "Anh cảm thấy mặt đất cứng trên mặt mình và nhận ra rằng mình đã ngã úp mặt.\n\n"
+            "Toàn thân tôi không còn sức lực, tay cũng không còn cảm giác nữa.\n\n"
+            "Tuy nhiên, có một sức nóng ở giữa cơ thể khiến tôi muốn cắt cổ mình.\n\n"
+            "Khoảnh khắc tôi mở miệng hét lên, tôi ho và khạc ra nguồn sống.\n\n"
+            "Anh ta ho ra nhiều máu đến nỗi ướt sũng. Tôi thấy máu chảy một cách nhanh chóng."
+        )
+        refined = post_edit_translation(raw_sample)
+        # Kiểm tra chuyển đổi thành ngữ nguy hiểm
+        self.assertIn("Phen này nguy to rồi", refined)
+        # Kiểm tra sửa lỗi 'cắt cổ mình'
+        self.assertIn("muốn cào xé cuống họng", refined)
+        # Kiểm tra sửa lỗi 'nguồn sống' -> 'sinh mệnh'
+        self.assertIn("sinh mệnh", refined)
+        # Kiểm tra khử 'một cách nhanh chóng' -> 'nhanh chóng'
+        self.assertIn("nhanh chóng", refined)
+        self.assertNotIn("một cách nhanh chóng", refined)
+        # Kiểm tra chuẩn hóa POV không bị lẫn 'Anh ta ho ra' khi nhân vật đang xưng 'tôi'
+        self.assertNotIn("Anh ta ho ra", refined)
+        self.assertIn("Tôi ho ra", refined)
+
+
 if __name__ == "__main__":
     unittest.main()

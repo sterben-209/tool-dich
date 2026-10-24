@@ -473,6 +473,8 @@ async function initReader() {
   const savedSize = localStorage.getItem("tool_dich_reader_size") || "18";
   changeFontSize(savedSize);
 
+  updateReaderEnginePill();
+
   try {
     // 1. Fetch Novel Info & Chapters
     const res = await fetch(`/api/novels/${currentNovelId}`);
@@ -752,7 +754,12 @@ async function translateCurrentChapter() {
     });
     const json = await res.json();
     if (json.success) {
-      showToast("⚡ Dịch chương thành công!", "success");
+      const provider = json.meta?.provider || "";
+      if (provider === "google_free") {
+        showToast("⚡ Dịch chương thành công (Đã tự động trau chuốt qua bộ lọc Hậu Kỳ Văn Học)!", "success");
+      } else {
+        showToast("⚡ Dịch AI thành công!", "success");
+      }
       loadChapter(currentChapterId);
     } else {
       showToast(json.detail || "Lỗi khi dịch chương", "error");
@@ -1650,6 +1657,98 @@ function applyOcrToLeftPane() {
 
     showToast("📋 Đã chèn văn bản OCR vào khung nguyên tác!", "success");
     closeOcrModal();
+  }
+}
+
+// ---------------- QUICK ENGINE MODAL IN READER STUDIO ----------------
+let currentEngineSettings = null;
+
+async function updateReaderEnginePill() {
+  const label = document.getElementById("engine-status-label");
+  const indicator = document.getElementById("engine-status-indicator");
+  if (!label || !indicator) return;
+
+  try {
+    const res = await fetch("/api/settings");
+    const json = await res.json();
+    if (json.success && json.data) {
+      currentEngineSettings = json.data;
+      const gCount = json.data.gemini_count || 0;
+      const provider = json.data.active_provider;
+
+      if (provider === "gemini" && gCount > 0) {
+        label.textContent = "✨ Gemini AI (Văn học)";
+        indicator.style.background = "var(--accent-cyan)";
+      } else if (provider === "deepseek" && json.data.deepseek_api_key) {
+        label.textContent = "🔥 DeepSeek AI";
+        indicator.style.background = "var(--accent-amber)";
+      } else if (provider === "groq" && (json.data.groq_count || 0) > 0) {
+        label.textContent = "⚡ Groq Llama 3.3";
+        indicator.style.background = "var(--accent-purple)";
+      } else {
+        label.textContent = "🌐 Google Free (Bấm để bật AI)";
+        indicator.style.background = "#94a3b8";
+      }
+    }
+  } catch (e) {
+    console.error("Lỗi cập nhật engine pill:", e);
+  }
+}
+
+async function openQuickEngineModal() {
+  const modal = document.getElementById("modal-quick-engine");
+  if (!modal) return;
+  modal.style.display = "flex";
+
+  const keyInput = document.getElementById("quick-gemini-key-input");
+  const select = document.getElementById("quick-active-provider-select");
+
+  try {
+    const res = await fetch("/api/settings");
+    const json = await res.json();
+    if (json.success && json.data) {
+      currentEngineSettings = json.data;
+      if (keyInput) keyInput.value = json.data.gemini_api_keys || "";
+      if (select) select.value = json.data.active_provider || "gemini";
+    }
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function closeQuickEngineModal() {
+  const modal = document.getElementById("modal-quick-engine");
+  if (modal) modal.style.display = "none";
+}
+
+async function saveQuickEngineSettings() {
+  const keyInput = document.getElementById("quick-gemini-key-input");
+  const select = document.getElementById("quick-active-provider-select");
+
+  const geminiKey = keyInput ? keyInput.value.trim() : "";
+  const provider = select ? select.value : "gemini";
+
+  try {
+    const res = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        gemini_api_keys: geminiKey,
+        active_provider: provider,
+        active_model: provider === "gemini" ? "gemini-2.5-flash" : (provider === "groq" ? "llama-3.3-70b-versatile" : "deepseek-chat")
+      })
+    });
+    const json = await res.json();
+    if (json.success) {
+      showToast("💾 Đã kích hoạt cấu hình AI Engine thành công!", "success");
+      closeQuickEngineModal();
+      await updateReaderEnginePill();
+      updateGlobalKeyStatus();
+    } else {
+      showToast("Không thể lưu cấu hình", "error");
+    }
+  } catch (e) {
+    showToast("Lỗi kết nối khi lưu cấu hình", "error");
   }
 }
 
