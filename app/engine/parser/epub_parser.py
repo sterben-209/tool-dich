@@ -100,6 +100,76 @@ def extract_epub_metadata(z: zipfile.ZipFile, opf_path: str) -> Dict[str, str]:
     return meta
 
 
+def extract_chapters_from_ebooklib_toc(file_input: Union[bytes, str, Path]) -> List[Dict[str, str]]:
+    """Trích xuất chương dựa trên cấu trúc mục lục chuẩn EPUB (TOC/NCX/Nav)"""
+    try:
+        import ebooklib
+        from ebooklib import epub
+        from bs4 import BeautifulSoup
+
+        if isinstance(file_input, bytes):
+            book = epub.read_epub(io.BytesIO(file_input))
+        else:
+            book = epub.read_epub(str(file_input))
+
+        flat_links = []
+        def flatten(items):
+            for it in items:
+                if isinstance(it, epub.Link):
+                    flat_links.append(it)
+                elif isinstance(it, tuple) and len(it) == 2:
+                    flatten(it[1])
+                elif isinstance(it, list):
+                    flatten(it)
+        flatten(book.toc)
+
+        if len(flat_links) < 2:
+            return []
+
+        item_map = {}
+        for item in book.get_items():
+            if item.get_type() == ebooklib.ITEM_DOCUMENT:
+                item_map[item.get_name()] = item
+
+        skip_keywords = ['cover', 'table of contents', 'mục lục', 'contents', 'gallery', 'copyright', 'credits', 'title page', 'colophon', '奥付', '表紙']
+        chapters = []
+        seen_hrefs = set()
+
+        for link in flat_links:
+            title = link.title.strip() if link.title else ""
+            if not title:
+                continue
+            href = link.href.split('#')[0]
+
+            if any(k in title.lower() for k in skip_keywords):
+                continue
+            if href in seen_hrefs:
+                continue
+
+            item = item_map.get(href)
+            if not item:
+                for name, it in item_map.items():
+                    if name.endswith(href) or href.endswith(name):
+                        item = it
+                        break
+
+            if item:
+                soup = BeautifulSoup(item.get_content(), 'html.parser')
+                text = soup.get_text()
+                cleaned_text = clean_ocr_text(text)
+                if len(cleaned_text.strip()) > 150:
+                    seen_hrefs.add(href)
+                    chapters.append({
+                        "title": title,
+                        "content": cleaned_text.strip()
+                    })
+
+        return chapters
+    except Exception as e:
+        logger.debug(f"Không thể trích xuất qua ebooklib TOC: {e}")
+        return []
+
+
 def parse_epub_file(file_input: Union[bytes, str, Path]) -> Tuple[List[Dict[str, str]], Dict[str, str]]:
     """
     Bóc tách file EPUB thành danh sách các chương sạch và metadata.
@@ -133,6 +203,12 @@ def parse_epub_file(file_input: Union[bytes, str, Path]) -> Tuple[List[Dict[str,
 
         opf_dir = opf_path.rsplit('/', 1)[0] if '/' in opf_path else ''
         metadata = extract_epub_metadata(z, opf_path)
+
+        # 1.1 Thử trích xuất theo cấu trúc mục lục chuẩn TOC/NCX trước
+        toc_chapters = extract_chapters_from_ebooklib_toc(file_input)
+        if len(toc_chapters) >= 2:
+            logger.info(f"EPUB parsed via Standard TOC: {len(toc_chapters)} chapters extracted successfully.")
+            return toc_chapters, metadata
 
         # 2. Đọc Manifest & Spine theo đúng thứ tự đọc sách
         spine_files = []

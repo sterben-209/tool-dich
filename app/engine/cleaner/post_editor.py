@@ -152,6 +152,13 @@ SYSTEMIC_IDIOM_RULES = [
     (r"\bkhóe\s+miệng\s+co\s+giật\b", "khóe môi giật giật"),
     (r"\bkhông\s+biết\s+phải\s+làm\s+sao\b", "chẳng biết phải làm sao"),
 
+    # Bẫy dịch thành ngữ Ateji tiếng Nhật thô lố
+    (r"\b[Cc]ả\s+thỏ\s+và\s+sừng\b", "Dù sao đi nữa"),
+    (r"\bcuốn\s+[“\"']Nghiên\s+cứu\s+(?:về\s+)?học\s+thuật[”\"']\b", "tác phẩm 'Khuyến Học'"),
+    (r"\b[''\"“]Nghiên\s+cứu\s+về\s+học\s+thuật[''\"”]\b", "tác phẩm 'Khuyến Học'"),
+    (r"\bnhững\s+phương\s+tiện\s+đặc\s+biệt\b(?=.*(?:phụ\s+nữ|nữ\s+giới|chuyến\s+xe))", "các toa xe dành riêng cho phụ nữ"),
+    (r"\bkeo\s+kiệt\s+với\s+thứ\s+tự\s+tên\s+gọi\b", "soi xét từng thứ tự họ tên"),
+
     # Bẫy dịch Tiên Hiệp / Cổ Phong Thô Lố
     (r"\bnhững\s+người\s+bạn\s+đạo\b", "các vị đạo hữu"),
     (r"\bngười\s+bạn\s+đạo\b", "đạo hữu"),
