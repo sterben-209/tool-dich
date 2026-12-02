@@ -1,5 +1,8 @@
 @echo off
 setlocal
+chcp 65001 >nul
+set PYTHONUTF8=1
+set PYTHONIOENCODING=utf-8
 echo ==========================================================
 echo    TOOL DICH - HE THONG DICH TIEU THUYET CHUYEN NGHIEP    
 echo ==========================================================
@@ -19,7 +22,8 @@ if not exist ".env" (
 where uv >nul 2>nul
 if %ERRORLEVEL% equ 0 (
     echo [+] Phat hien uv - Cai dat nhanh tu pyproject.toml / uv.lock...
-    uv sync || (
+    uv sync
+    if errorlevel 1 (
         if not exist ".venv" uv venv .venv
         uv pip install -r requirements.txt
     )
