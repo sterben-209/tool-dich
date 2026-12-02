@@ -98,7 +98,7 @@ class TestToolDichCore(unittest.IsolatedAsyncioTestCase):
             generate_and_save_chapter_summary,
             get_rolling_narrative_context
         )
-        from app.core.database import optimize_database
+        from app.core.database import optimize_database, get_db_connection
 
         # Test Heuristic summarizer
         sample_text = "Học sinh lớp D bắt đầu ngày học đầu tiên. Sudou ngủ gật trong lớp. Horikita khuyên Ayanokouji tập trung học bài."
@@ -106,16 +106,30 @@ class TestToolDichCore(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Học sinh lớp D", summary)
         self.assertIn("Horikita", summary)
 
+        # Đảm bảo novel test tồn tại độc lập kể cả trên DB trống khi mới clone repo
+        test_nid = "nov_narrative_test"
+        async with await get_db_connection() as conn:
+            await conn.execute(
+                "INSERT OR IGNORE INTO novels (id, title, author, source_lang, genre) VALUES (?, ?, ?, ?, ?)",
+                (test_nid, "Narrative Test", "Tester", "ja", "lightnovel")
+            )
+            await conn.commit()
+
         # Test Save & Get rolling context
         await generate_and_save_chapter_summary(
-            novel_id="nov_cdc74b78",
+            novel_id=test_nid,
             chapter_idx=999,
             chapter_title="Chương 999: Thử Nghiệm",
             translated_text=sample_text
         )
-        ctx = await get_rolling_narrative_context("nov_cdc74b78", 1000)
+        ctx = await get_rolling_narrative_context(test_nid, 1000)
         self.assertIsNotNone(ctx)
         self.assertIn("Chương 999", ctx)
+
+        async with await get_db_connection() as conn:
+            await conn.execute("DELETE FROM chapter_summaries WHERE novel_id = ?", (test_nid,))
+            await conn.execute("DELETE FROM novels WHERE id = ?", (test_nid,))
+            await conn.commit()
 
         # Test DB optimization
         opt = await optimize_database()
@@ -123,13 +137,24 @@ class TestToolDichCore(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(opt["db_size_mb"], 0)
 
     async def test_xianxia_story_bible_and_genre_detection(self):
+        from pathlib import Path
         from app.engine.parser.txt_parser import split_into_chapters
         from app.engine.cleaner.story_bible import scan_and_enrich_story_bible, get_novel_characters
         from app.core.database import get_db_connection
 
         test_novel_id = "nov_xianxia_test"
-        with open("storage/samples/pham_nhan_tu_tien_sample.txt", "r", encoding="utf-8") as f:
-            raw_text = f.read()
+        sample_path = Path("storage/samples/pham_nhan_tu_tien_sample.txt")
+        if sample_path.exists():
+            raw_text = sample_path.read_text(encoding="utf-8")
+        else:
+            raw_text = (
+                "Chương 1: Sơn thôn thiếu niên và Thất Huyền Môn\n\n"
+                "Thiếu niên Hàn Lập đến Thất Huyền Môn bái sư Mặc đại phu cùng Trương Thiết sư huynh, "
+                "luyện Trường Xuân Công cảm ứng linh khí thiên địa trên con đường tu tiên.\n\n"
+                "Chương 2: Khổ luyện Trường Xuân Công và Linh Dược\n\n"
+                "Hàn Lập sư đệ bất ngờ gặp Nam Cung Uyển tiên tử đang phi hành ngang qua rặng núi. "
+                "Nam Cung Uyển tiên tử khẽ gật đầu trước con đường tu tiên và tông môn."
+            )
 
         chapters = split_into_chapters(raw_text)
         self.assertGreaterEqual(len(chapters), 2)

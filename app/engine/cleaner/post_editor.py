@@ -1,6 +1,6 @@
 import re
 import json
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Optional, Any, Tuple
 from app.core.logger import logger
 from app.engine.cleaner.entity_annotator import annotate_text_sync
 from app.engine.cleaner.literary_auditor import SafeVietnamesePostEditor, LiteraryQualityAuditor, LiteraryAuditReport
