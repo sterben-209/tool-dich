@@ -15,10 +15,14 @@ from app.engine.parser.language_detector import detect_language, detect_file_for
 from app.engine.parser.image_parser import parse_image_novel
 from app.engine.cleaner.story_bible import (
     scan_and_enrich_story_bible,
+    enrich_story_bible_with_llm,
     get_novel_context,
     add_or_update_character,
     delete_character,
-    update_novel_context
+    update_novel_context,
+    get_character_relations,
+    add_or_update_character_relation,
+    delete_character_relation
 )
 from app.engine.cleaner.entity_annotator import lookup_or_annotate_entity, save_annotation
 from app.engine.cleaner.narrative_memory import get_all_chapter_summaries, auto_populate_missing_summaries
@@ -42,6 +46,15 @@ class CharacterPayload(BaseModel):
     notes: Optional[str] = ""
 
 
+class CharacterRelationPayload(BaseModel):
+    char_a: str
+    char_b: str
+    relation_type: str = "bạn_bè"
+    pronoun_a_to_b: Optional[str] = ""
+    pronoun_b_to_a: Optional[str] = ""
+    context_note: Optional[str] = ""
+
+
 class StoryBibleSettingsPayload(BaseModel):
     genre: Optional[str] = None
     world_setting: Optional[str] = None
@@ -50,6 +63,15 @@ class StoryBibleSettingsPayload(BaseModel):
 
 class EntityLookupPayload(BaseModel):
     term: str
+
+
+class StyleExemplarPayload(BaseModel):
+    scene_tone: str = "dialogue_banter"
+    archetype_tags: str = "user_edited"
+    keywords: str = ""
+    literal_draft_vi: str = ""
+    literary_master_vi: str
+    rhythm_notes: str = "Học từ bản sửa tay của dịch giả"
 
 
 @router.post("/upload")
@@ -148,15 +170,7 @@ async def upload_novel(
         await scan_and_enrich_story_bible(novel_id)
     except Exception as e:
         logger.warning(f"Lỗi tự động phân tích Story Bible khi nạp truyện: {e}")
-            
-        await conn.commit()
 
-    # Tự động khởi tạo Story Bible (hồ sơ nhân vật & xưng hô ban đầu)
-    try:
-        await scan_and_enrich_story_bible(novel_id)
-    except Exception as e:
-        logger.warning(f"Lỗi scan Story Bible ban đầu: {e}")
-        
     return {
         "success": True,
         "data": {
@@ -194,9 +208,9 @@ async def get_novel_detail(novel_id: str):
                 raise HTTPException(status_code=404, detail="Không tìm thấy truyện.")
             novel_data = dict(novel_row)
             
-        # Danh sách chương (rút gọn chỉ lấy id, index, title, status)
+        # Danh sách chương (rút gọn chỉ lấy id, index, title, status, literary_score)
         async with conn.execute("""
-            SELECT id, chapter_index, title, translated_title, status, error_message, updated_at
+            SELECT id, chapter_index, title, translated_title, status, literary_score, error_message, updated_at
             FROM chapters
             WHERE novel_id = ?
             ORDER BY chapter_index ASC
@@ -227,10 +241,19 @@ async def update_chapter_content(chapter_id: str, payload: ChapterUpdatePayload)
         if payload.translated_title is not None:
             updates.append("translated_title = ?")
             params.append(payload.translated_title)
+        new_score = None
         if payload.translated_text is not None:
             updates.append("translated_text = ?")
             params.append(payload.translated_text)
             updates.append("status = 'completed'")
+            try:
+                from app.engine.cleaner.literary_auditor import LiteraryQualityAuditor
+                rep = LiteraryQualityAuditor().evaluate_chapter(payload.translated_text)
+                new_score = rep.overall_score
+                updates.append("literary_score = ?")
+                params.append(new_score)
+            except Exception:
+                pass
         if payload.original_text is not None:
             updates.append("original_text = ?")
             params.append(payload.original_text)
@@ -243,7 +266,7 @@ async def update_chapter_content(chapter_id: str, payload: ChapterUpdatePayload)
         await conn.execute(query, tuple(params))
         await conn.commit()
         
-    return {"success": True, "message": "Đã lưu bản dịch chỉnh sửa."}
+    return {"success": True, "message": "Đã lưu bản dịch chỉnh sửa.", "literary_score": new_score}
 
 
 @router.delete("/{novel_id}")
@@ -272,6 +295,13 @@ async def api_get_story_bible(novel_id: str):
 async def api_scan_story_bible(novel_id: str):
     """Kích hoạt quét sâu các chương để tự động phát hiện nhân vật và giới tính"""
     res = await scan_and_enrich_story_bible(novel_id)
+    return {"success": True, "data": res}
+
+
+@router.post("/{novel_id}/story-bible/ai-enrich")
+async def api_ai_enrich_story_bible(novel_id: str):
+    """Dùng AI LLM (hỗ trợ Free Mode) bóc tách nhân vật, xưng hô và thuật ngữ cho JA/ZH/EN."""
+    res = await enrich_story_bible_with_llm(novel_id)
     return {"success": True, "data": res}
 
 
@@ -308,6 +338,35 @@ async def api_update_story_bible_settings(novel_id: str, payload: StoryBibleSett
         default_pronoun_pair=payload.default_pronoun_pair
     )
     return {"success": True, "message": "Đã cập nhật bối cảnh Story Bible."}
+
+
+@router.get("/{novel_id}/story-bible/relations")
+async def api_get_relations(novel_id: str):
+    """Lấy danh sách quan hệ nhân vật và ma trận xưng hô"""
+    rels = await get_character_relations(novel_id)
+    return {"success": True, "data": rels}
+
+
+@router.post("/{novel_id}/story-bible/relation")
+async def api_add_relation(novel_id: str, payload: CharacterRelationPayload):
+    """Thêm hoặc sửa quan hệ xưng hô giữa hai nhân vật"""
+    saved = await add_or_update_character_relation(
+        novel_id=novel_id,
+        char_a=payload.char_a,
+        char_b=payload.char_b,
+        relation_type=payload.relation_type,
+        pronoun_a_to_b=payload.pronoun_a_to_b or "",
+        pronoun_b_to_a=payload.pronoun_b_to_a or "",
+        context_note=payload.context_note or ""
+    )
+    return {"success": True, "data": saved}
+
+
+@router.delete("/{novel_id}/story-bible/relation/{rel_id}")
+async def api_delete_relation(novel_id: str, rel_id: int):
+    """Xóa một quan hệ nhân vật"""
+    success = await delete_character_relation(rel_id)
+    return {"success": success}
 
 
 @router.post("/entity-lookup")
@@ -350,3 +409,18 @@ async def api_optimize_db():
     """Thu dọn rác phân mảnh, checkpoint file WAL và giải phóng dung lượng đĩa thừa (Zero-Bloat Engine)"""
     result = await optimize_database()
     return result
+
+
+@router.post("/{novel_id}/style-exemplar")
+async def api_add_style_exemplar(novel_id: str, payload: StyleExemplarPayload):
+    """Lưu đoạn văn do người dùng tự trau chuốt vào Ngân hàng Văn Mẫu FTS5 để AI học phong cách."""
+    from app.engine.memory.style_exemplar_store import exemplar_store
+    ok = exemplar_store.add_exemplar(
+        scene_tone=payload.scene_tone,
+        archetype_tags=payload.archetype_tags,
+        keywords=payload.keywords,
+        literal_draft_vi=payload.literal_draft_vi,
+        literary_master_vi=payload.literary_master_vi,
+        rhythm_notes=payload.rhythm_notes,
+    )
+    return {"success": ok, "message": "Đã lưu văn mẫu vào bộ nhớ phong cách AI." if ok else "Nội dung văn mẫu không hợp lệ."}

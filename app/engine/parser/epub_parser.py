@@ -12,8 +12,8 @@ from app.engine.parser.txt_parser import split_into_chapters, chunk_text_by_leng
 
 def clean_ocr_text(text: str) -> str:
     """
-    Lọc sạch toàn bộ tạp chất, watermark, lỗi ký tự OCR và phân đoạn văn bản công thái học.
-    Đảm bảo văn bản nguyên tác trong sáng, dễ đọc và dễ dịch nhất.
+    Lọc sạch toàn bộ tạp chất, watermark, lỗi ký tự OCR và phân đoạn văn bản công thái học
+    cho cả Tiếng Anh, Tiếng Nhật và Tiếng Trung.
     """
     # 1. Xóa link, watermark scan và các số trang OCR
     text = re.sub(r'Page\|\d+.*$', '', text, flags=re.MULTILINE)
@@ -26,54 +26,75 @@ def clean_ocr_text(text: str) -> str:
     text = re.sub(r'\bfo\|\s*', '', text)
     text = re.sub(r'\*®', '', text)
 
-    # 2. Khắc phục lỗi nhận diện ký tự ngoặc kép (Quotes) từ OCR
-    text = re.sub(r'(?:^|\s)66\s*', ' “', text)
-    text = re.sub(r'66(?=[A-Z])', '“', text)
-    text = re.sub(r'(?:^|\s)99\s*', '” ', text)
-    text = re.sub(r'’’', '”', text)
-    text = re.sub(r'“‘|‘“', '“', text)
-    text = re.sub(r'“\s*”', '', text)
+    has_cjk = bool(re.search(r'[\u3040-\u30FF\u4E00-\u9FFF]', text[:3000]))
 
-    # 3. Khắc phục lỗi nhận diện chữ cái tiếng Anh từ OCR
-    text = re.sub(r'you’\s+ll', 'you’ll', text)
-    text = re.sub(r'“T\s+', '“I ', text)
-    text = re.sub(r'“Tf\s+', '“If ', text)
-    text = re.sub(r'\bT’m\b', 'I’m', text)
-    text = re.sub(r'\bT’d\b', 'I’d', text)
-    text = re.sub(r'\bT’ll\b', 'I’ll', text)
-    text = re.sub(r'\btt\s+continues\b', 'it continues', text, flags=re.IGNORECASE)
-    text = re.sub(r'\bO,\s+May\s+1\b', 'On May 1', text)
-    text = re.sub(r'\bO\.\s+our\s+second\b', 'On our second', text)
-    text = re.sub(r'\bMhy\s+1\b', 'May 1', text)
-    text = re.sub(r'\bI\s+was\s+Thursday\b', 'It was Thursday', text)
+    if not has_cjk:
+        # 2. Khắc phục lỗi nhận diện ký tự ngoặc kép (Quotes) từ OCR tiếng Anh
+        text = re.sub(r'(?:^|\s)66\s*', ' “', text)
+        text = re.sub(r'66(?=[A-Z])', '“', text)
+        text = re.sub(r'(?:^|\s)99\s*', '” ', text)
+        text = re.sub(r'’’', '”', text)
+        text = re.sub(r'“‘|‘“', '“', text)
+        text = re.sub(r'“\s*”', '', text)
 
-    # Khắc phục lỗi OCR tên nhân vật thường gặp trong Light Novel
-    text = re.sub(r'Asatoron\s+cin', 'Ayanokouji-kun,', text)
-    text = re.sub(r'(?:\.\s*V4\s*)?WSoSouchan|WSouchan|WSoSou', 'Ayanokouji-kun', text)
-    text = re.sub(r'“\s*\.\s*V4\s*', '“', text)
-    text = re.sub(r'\bGene\s+strode\b', 'Sensei strode', text)
-    text = re.sub(r'\bIll\s+tell\b', "I'll tell", text)
+        # 3. Khắc phục lỗi nhận diện chữ cái tiếng Anh từ OCR
+        text = re.sub(r'you’\s+ll', 'you’ll', text)
+        text = re.sub(r'“T\s+', '“I ', text)
+        text = re.sub(r'“Tf\s+', '“If ', text)
+        text = re.sub(r'\bT’m\b', 'I’m', text)
+        text = re.sub(r'\bT’d\b', 'I’d', text)
+        text = re.sub(r'\bT’ll\b', 'I’ll', text)
+        text = re.sub(r'\btt\s+continues\b', 'it continues', text, flags=re.IGNORECASE)
+        text = re.sub(r'\bO,\s+May\s+1\b', 'On May 1', text)
+        text = re.sub(r'\bO\.\s+our\s+second\b', 'On our second', text)
+        text = re.sub(r'\bMhy\s+1\b', 'May 1', text)
+        text = re.sub(r'\bI\s+was\s+Thursday\b', 'It was Thursday', text)
 
-    # 4. Phân đoạn văn bản công thái học (Tách lời thoại và lời dẫn tự nhiên)
-    # Lời thoại liên tiếp: ” “ -> ”\n\n“
-    text = re.sub(r'([”\"\'’])\s*([“\"\'‘])', r'\1\n\n\2', text)
-    # Chỉ ngắt dòng khi câu thoại kết thúc trọn vẹn bằng [.!?]”: .” She -> .”\n\nShe (KHÔNG ngắt khi là dấu phẩy ,” She)
-    text = re.sub(r'([.!?][”\"\'’])\s+([A-Z][a-z])', r'\1\n\n\2', text)
-    # Hết câu dẫn bắt đầu lời thoại: said. “ -> said.\n\n“
-    text = re.sub(r'([.!?])\s+([“\"\'‘])', r'\1\n\n\2', text)
+        # Khắc phục lỗi OCR tên nhân vật thường gặp trong Light Novel
+        text = re.sub(r'Asatoron\s+cin', 'Ayanokouji-kun,', text)
+        text = re.sub(r'(?:\.\s*V4\s*)?WSoSouchan|WSouchan|WSoSou', 'Ayanokouji-kun', text)
+        text = re.sub(r'“\s*\.\s*V4\s*', '“', text)
+        text = re.sub(r'\bGene\s+strode\b', 'Sensei strode', text)
+        text = re.sub(r'\bIll\s+tell\b', "I'll tell", text)
+
+        # 4. Chuẩn hóa dấu hai chấm và ghép từ do inline HTML bị rớt khoảng trắng (en)
+        text = re.sub(r'(?<!http)(?<!https):(?=[A-Za-z])', ': ', text)
+        text = re.sub(r'\b(of|in|on|at|to|by|for|and|the|with|from)([A-Z][a-z]{2,})\b', r'\1 \2', text)
+
+        # 5. Phân đoạn văn bản công thái học (Tách lời thoại và lời dẫn tự nhiên)
+        text = re.sub(r'([”\"\'’])\s*([“\"\'‘])', r'\1\n\n\2', text)
+        text = re.sub(r'([.!?][”\"\'’])\s+([A-Z][a-z])', r'\1\n\n\2', text)
+        text = re.sub(r'([.!?])\s+([“\"\'‘])', r'\1\n\n\2', text)
+    else:
+        # Chuẩn hóa khoảng trắng và tách lời thoại CJK (「」 『』 “”)
+        text = re.sub(r'([」』”])\s*([「『“])', r'\1\n\n\2', text)
+        text = re.sub(r'([。！？])\s+([「『“])', r'\1\n\n\2', text)
+        text = text.replace('\u3000', ' ').strip()
 
     # Chuẩn hóa khoảng trắng và dòng
     lines = [line.strip() for line in text.split('\n') if line.strip()]
     return '\n\n'.join(lines)
 
 
-def clean_html_content(raw_html: str) -> str:
-    """Loại bỏ thẻ HTML, style, script thô"""
-    text = re.sub(r'<(script|style)[^>]*>.*?</\1>', '', raw_html, flags=re.DOTALL | re.IGNORECASE)
-    text = re.sub(r'<(p|div|h[1-6]|li|tr|br)[^>]*>', '\n', text, flags=re.IGNORECASE)
-    text = re.sub(r'<[^>]+>', ' ', text)
-    text = html.unescape(text)
-    return text
+def clean_html_content(raw_html: Union[str, bytes]) -> str:
+    """Loại bỏ thẻ HTML, style, script và furigana (<rt>, <rp>) thô để giữ nguyên văn sạch."""
+    if isinstance(raw_html, bytes):
+        raw_html = raw_html.decode('utf-8', errors='ignore')
+    try:
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(raw_html, 'html.parser')
+        for tag in soup.find_all(['script', 'style', 'rt', 'rp']):
+            tag.decompose()
+        for br in soup.find_all('br'):
+            br.replace_with('\n')
+        for blk in soup.find_all(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'tr']):
+            blk.append('\n')
+        return html.unescape(soup.get_text())
+    except Exception:
+        text = re.sub(r'<(script|style|rt|rp)[^>]*>.*?</\1>', '', raw_html, flags=re.DOTALL | re.IGNORECASE)
+        text = re.sub(r'<(p|div|h[1-6]|li|tr|br)[^>]*>', '\n', text, flags=re.IGNORECASE)
+        text = re.sub(r'<[^>]+>', ' ', text)
+        return html.unescape(text)
 
 
 def extract_epub_metadata(z: zipfile.ZipFile, opf_path: str) -> Dict[str, str]:
@@ -94,7 +115,15 @@ def extract_epub_metadata(z: zipfile.ZipFile, opf_path: str) -> Dict[str, str]:
             meta["author"] = creator_el.text.strip()
         lang_el = tree.find('.//dc:language', ns)
         if lang_el is not None and lang_el.text:
-            meta["language"] = lang_el.text.strip()[:2].lower()
+            raw_lang = lang_el.text.strip().lower()
+            if raw_lang.startswith(('ja', 'jpn')):
+                meta["language"] = "ja"
+            elif raw_lang.startswith(('zh', 'cmn', 'zho')):
+                meta["language"] = "zh"
+            elif raw_lang.startswith(('vi', 'vie')):
+                meta["language"] = "vi"
+            else:
+                meta["language"] = raw_lang[:2]
     except Exception as e:
         logger.warning(f"Không thể đọc metadata OPF: {e}")
     return meta
@@ -105,7 +134,6 @@ def extract_chapters_from_ebooklib_toc(file_input: Union[bytes, str, Path]) -> L
     try:
         import ebooklib
         from ebooklib import epub
-        from bs4 import BeautifulSoup
 
         if isinstance(file_input, bytes):
             book = epub.read_epub(io.BytesIO(file_input))
@@ -154,8 +182,7 @@ def extract_chapters_from_ebooklib_toc(file_input: Union[bytes, str, Path]) -> L
                         break
 
             if item:
-                soup = BeautifulSoup(item.get_content(), 'html.parser')
-                text = soup.get_text()
+                text = clean_html_content(item.get_content())
                 cleaned_text = clean_ocr_text(text)
                 if len(cleaned_text.strip()) > 150:
                     seen_hrefs.add(href)

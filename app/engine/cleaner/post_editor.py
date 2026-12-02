@@ -3,6 +3,7 @@ import json
 from typing import List, Dict, Optional, Any
 from app.core.logger import logger
 from app.engine.cleaner.entity_annotator import annotate_text_sync
+from app.engine.cleaner.literary_auditor import SafeVietnamesePostEditor, LiteraryQualityAuditor, LiteraryAuditReport
 
 # ==============================================================================
 # 1. BẢNG QUY CHUẨN TỪ MƯỢN HIỆN ĐẠI & BẪY DỊCH MÁY THÔ LỐ (SYSTEMIC LOANWORDS)
@@ -14,8 +15,74 @@ LOANWORD_AND_IDIOM_RULES = [
     (r"\bthước\s+xoay\s+toán\s+học\b", "compa"),
     (r"\bthước\s+xoay\b", "compa"),
     (r"\bla\s+bàn\s+vẽ\b", "compa"),
+    (r"\bđinh\s+bấm\s+và\s+la\s+bàn\b", "đinh bấm và đầu kim compa"),
+    (r"\bla\s+bàn\s+và\s+đinh\s+bấm\b", "đầu kim compa và đinh bấm"),
     (r"\bkim\s+la\s+bàn\b(?=.*(?:đâm|châm|chích|vẽ|bàn\s+học|cặp\s+sách|hộp\s+bút))", "đầu kim compa"),
     (r"\b(cây|chiếc|dùng|lấy|cầm)\s+la\s+bàn\b(?=.*(?:vẽ|đâm|châm))", r"\1 compa"),
+
+    # Hakase / Sotomura Hideo (Classroom of the Elite) - Biệt danh Tiến Sĩ / Giáo Sư (không phải bác sĩ y khoa)
+    (r"\b(gọi\s+[^\.,\n]+?\s+là|biệt\s+danh\s+là|biệt\s+hiệu\s+là)\s+[\"“\x27]?Bác\s+sĩ[\"”\x27]?", r"\1 “Tiến Sĩ”"),
+    (r"\b(?:Chào|Này|Này\s+này)\s+[Bb]ác\s+sĩ\b", "Này Tiến Sĩ"),
+    (r"\bchào\s+bác\s+sĩ\b", "chào Tiến Sĩ"),
+    (r"(?:^|(?<=[“\"\s]))[Bb]ác\s+sĩ,\s*(vui\s+lòng|ghi\s+lại|hãy|cậu|xếp\s+hạng|giúp)\b", r"Tiến Sĩ, \1"),
+    (r"[\"“\x27][Bb]ác\s+sĩ[\"”\x27]\s*,\s*(vui\s+lòng|ghi\s+lại|hãy|cậu|xếp\s+hạng|giúp)\b", r"“Tiến Sĩ”, \1"),
+    (r"\bBác\s+sĩ\s+lấy\s+máy\s+tính\s+bảng\b", "Tiến Sĩ lấy máy tính bảng"),
+    (r"\b(với|nhóm|vai|phía\s+sau)\s+bác\s+sĩ\b", r"\1 Tiến Sĩ"),
+    (r"\bở\s+phía\s+sau\s+bác\s+sĩ\b", "ở phía sau cậu, Tiến Sĩ"),
+    (r"\b(hỏi|bảo|nhờ)\s+bác\s+sĩ\b", r"\1 Tiến Sĩ"),
+    (r"\bÝ\s+(?:anh|cậu)\s+là\s+sao!\?\s*Bác\s+sĩ!", "Ý cậu là sao!? Tiến Sĩ!"),
+    (r"\b[Bb]ác\s+sĩ\s+lắc\s+đầu\b", "Tiến Sĩ lắc đầu"),
+    (r"\bở\s+cùng\s+nhóm(?:\s+du\s+lịch)?\s+với\s+bác\s+sĩ\b", "ở cùng nhóm với Tiến Sĩ"),
+    (r"\bbác\s+sĩ\s+nói\s+cô\s+ấy\s+thực\s+sự\s+khác\s+thường\b", "tôi cũng thấy cô ấy quả thực rất khác người"),
+
+    # Lỗi thế chỗ đại từ bạn bè (friend vs you) gây ra 'cậu của cậu'
+    (r"\b(?:trở\s+thành|làm|coi\s+tôi\s+là|là)\s+cậu\s+của\s+cậu\b", "trở thành bạn của cậu"),
+    (r"\bcậu\s+bé\s+này\s+là\s+cậu\s+của\s+cậu\s+à\b", "cậu bạn này là bạn của em à"),
+    (r"\bcậu\s+của\s+cậu\b", "bạn của cậu"),
+    (r"\bbạn\s+của\s+bạn\b", "bạn của cậu"),
+    (r"\bkết\s+bạn\s+với\s+bạn\b", "kết bạn với cậu"),
+    (r"\bngười\s+bạn\s+của\s+bạn\b", "người bạn của cậu"),
+
+    # Sắc thái tâm lý thất vọng / ủ rũ / ngột ngạt thay cho 'chán nản' thô cứng
+    (r"\b(?:đây\s+)?không\s+phải\s+(?:là\s+)?lúc\s+để\s+chán\s+nản(?:\s+đâu)?\b", "đây không phải lúc để ủ rũ đâu"),
+    (r"\bkhông\s+phải\s+lúc\s+để\s+chán\s+nản(?:\s+đâu)?\b", "không phải lúc để nản lòng"),
+    (r"\bdù\s+có\s+chán\s+nản\s+đến\s+đâu\b", "dù có xuống tinh thần đến đâu"),
+    (r"\bchán\s+nản\s+rút\s+lui\b", "ủ rũ rút lui"),
+    (r"\btỏ\s+ra\s+chán\s+nản\b", "trông vô cùng ủ rũ"),
+    (r"\bngười\s+chán\s+nản\s+rút\s+lui\b", "người ủ rũ rút lui"),
+    (r"\bnhanh\s+chóng\s+chán\s+nản\s+và\s+đứng\s+dậy\b", "cảm thấy tẻ nhạt nên đứng dậy"),
+    (r"\btâm\s+trạng\s+chán\s+nản\b", "tâm trạng ủ rũ"),
+    (r"\bcảm\s+thấy\s+chán\s+nản\b", "cảm thấy ngán ngẩm"),
+    (r"\bnghiến\s+chặt\s+răng\s+chán\s+nản\b", "nghiến chặt răng tức tối"),
+    (r"\bnhân\s+viên\s+làm\s+công\s+ăn\s+lương\s+chán\s+nản\b", "nhân viên văn phòng uể oải"),
+    (r"\bthật\s+là\s+chán\s+nản\b", "thật là nản lòng"),
+
+    # Sửa lỗi lệch giới tính và tiền tố xưng hô thô cứng với nhân vật nữ (Horikita)
+    (r"([“\"‘])\s*(?:cô\s+bạn|cậu)\s+Horikita\s*[\.,]", r"\1Horikita à,"),
+    (r"([“\"‘])\s*(?:cô\s+bạn|cậu)\s+Horikita\b", r"\1Horikita"),
+    (r"\b(?:cô\s+bạn|cậu)\s+(Horikita|Kushida|Sakura|Hasebe|Ibuki|Ichinose|Karuizawa)\b", r"\1"),
+    (r"\bHorikita\s+(?:hiện\s+tại\s+)?là\s+một\s+chàng\s+trai\s+tốt\b", "Horikita là một cô gái tốt"),
+    (r"\bMặc\s+dù\s+anh\s+ấy\s+là\s+phụ\s+nữ\b", "Mặc dù cô ấy là con gái"),
+    (r"\bThật\s+tốt\s+khi\s+anh\s+ấy\s+là\s+một\s+người\s+lạc\s+hậu\b", "Thật tốt khi cô ấy lại là người mù mờ công nghệ"),
+
+    # Khử bẫy dịch máy liên từ logic tiếng Nhật (〜から / 〜からだ -> "Bởi vì...")
+    (r"([“\"‘])\s*Bởi\s+vì\s+tôi\s+không\s+(?:hề\s+)?có\s+hứng\s+thú(?:\s+gì)?\b", r"\1Tôi không có hứng thú"),
+    (r"([“\"‘])\s*Bởi\s+vì\s+tôi\s+không\b", r"\1Tôi không"),
+    (r"([“\"‘])\s*Bởi\s+vì\s+cậu\s+không\s+thể\b", r"\1Chính vì cậu không thể"),
+    (r"([“\"‘])\s*Bởi\s+vì\b", r"\1Vì"),
+    (r"\b(?:Đó\s+là\s+)?bởi\s+vì\s+tôi\s+không\s+có\s+hứng\s+thú\b", "chẳng qua tôi không có chút hứng thú nào"),
+    (r"\bĐó\s+là\s+bởi\s+vì\b", "Chẳng qua là vì"),
+    (r"\bđó\s+là\s+bởi\s+vì\b", "chẳng qua là vì"),
+    (r"\bBởi\s+vì\s+tôi\s+bắt\s+đầu\s+cảm\s+thấy\b", "Bởi lẽ tôi bắt đầu cảm thấy"),
+    (r"\bbởi\s+vì\s+đó\s+là\s+một\s+nơi\s+làm\s+việc\s+giản\s+dị\b", "chỉ vì cái mác môi trường làm việc thân thiện"),
+    (r"\bbởi\s+vì\s+học\s+sinh\s+không\s+nói\s+một\s+lời\b", "bởi vì người bạn học đó chẳng hề mở miệng nói lấy một lời"),
+
+    # Sửa lỗi rụng chữ Hán nguyên tác khiến Kushida (櫛田) bị dịch thành Den / Ta / Tadashi
+    (r"\bvới\s+Tadashi\b", "với Kushida"),
+    (r"\bNhưng\s+Ta\s+không\s+(?:mất|hề\s+mất)\b", "Nhưng Kushida không hề mất"),
+    (r"\b(?:lời\s+mời|gọi|nói\s+chuyện)\s+của\s+Ta\b", lambda m: m.group(0).replace("Ta", "Kushida")),
+    (r"\bTa\s+(?:nắm\s+lấy|bất\s+ngờ)\b", lambda m: m.group(0).replace("Ta", "Kushida")),
+    (r"\bDen\b", "Kushida"),
 
     # Đồ dùng hàng ngày & từ mượn thông dụng
     (r"\bghế\s+dài\s+sô\s*pha\b", "ghế sofa"),
@@ -159,6 +226,14 @@ SYSTEMIC_IDIOM_RULES = [
     (r"\bnhững\s+phương\s+tiện\s+đặc\s+biệt\b(?=.*(?:phụ\s+nữ|nữ\s+giới|chuyến\s+xe))", "các toa xe dành riêng cho phụ nữ"),
     (r"\bkeo\s+kiệt\s+với\s+thứ\s+tự\s+tên\s+gọi\b", "soi xét từng thứ tự họ tên"),
 
+    # Thành ngữ tiếng Nhật & Tên Light Novel (助け船, 腰を落とす, Ayakoji)
+    (r"\bAyakoji\b", "Ayanokouji"),
+    (r"\b(?:gửi|đưa)\s+một\s+chiếc\s+tàu\s+cứu\s+hộ\b", "chìa tay giúp đỡ"),
+    (r"\bchiếc\s+tàu\s+cứu\s+hộ\b", "sự trợ giúp giải vây"),
+    (r"\btàu\s+cứu\s+hộ\b(?=.*(?:Horikita|Kushida|cố gắng|không thể|ra tay))", "sự giải vây"),
+    (r"\blặng\s+lẽ\s+hạ\s+hông\s+xuống\b", "lặng lẽ ngồi phịch xuống"),
+    (r"\bhạ\s+hông\s+xuống\b", "ngồi xuống"),
+
     # Bẫy dịch Tiên Hiệp / Cổ Phong Thô Lố
     (r"\bnhững\s+người\s+bạn\s+đạo\b", "các vị đạo hữu"),
     (r"\bngười\s+bạn\s+đạo\b", "đạo hữu"),
@@ -286,21 +361,26 @@ def refiner_clean_loanwords_and_polysemy(text: str) -> str:
 
 def refiner_fix_japanese_suffixes(text: str) -> str:
     """
-    Chuẩn hóa danh xưng tiếng Nhật bị dính chữ toàn diện.
-    Ví dụ: Horikitasan -> Horikita-san, Ayanokoujikun -> Ayanokouji-kun
+    Chuẩn hóa danh xưng tiếng Nhật toàn diện, bảo toàn hậu tố và dấu luyến âm (~ / ～).
+    Ví dụ: Horikitasan -> Horikita-san, Horikitasan~ -> Horikita-san~, Horikita - san ~ -> Horikita-san~
     """
-    pattern = r'\b([A-ZÀ-Ỹa-zà-ỹ]{2,})(san|kun|chan|sama|sensei|senpai)\b'
+    # Chuẩn hóa các loại wave dash unicode (〜 \u301c, ～ \uff5e) về dấu tilde chuẩn '~'
+    text = re.sub(r'[\u301c\uff5e]', '~', text)
+
+    pattern = r'\b([A-ZÀ-Ỹ][a-zà-ỹ]{1,})\s*[-–—]?\s*(san|kun|chan|sama|sensei|senpai|dono|kouhai)\b(?:\s*(~+))?'
+
     def replace_suffix(m):
         name = m.group(1)
         suf = m.group(2)
+        tilde = m.group(3) or ""
         # Bỏ qua các từ tiếng Anh bình thường trùng đuôi
-        if name.lower() in ["human", "organ"]:
+        if name.lower() in ["human", "organ", "urban", "main"]:
             return m.group(0)
-        return f"{name}-{suf}"
+        return f"{name}-{suf}{tilde}"
 
-    text = re.sub(pattern, replace_suffix, text)
-    # Sửa khoảng trắng lỗi 'Horikita - san' -> 'Horikita-san'
-    text = re.sub(r'\b([A-ZÀ-Ỹa-zà-ỹ]{2,})\s*-\s*(san|kun|chan|sama|sensei|senpai)\b', r'\1-\2', text)
+    text = re.sub(pattern, replace_suffix, text, flags=re.IGNORECASE)
+    # Khử lỗi trùng lặp dấu gạch nối (--)
+    text = re.sub(r'--+', '-', text)
     return text
 
 
@@ -354,8 +434,66 @@ def refiner_fix_dialogue_pronoun_gender(
     text = re.sub(r'\b(?:trách|đổ\s+lỗi\s+cho)\s+anh\b', 'trách cậu', text, flags=re.IGNORECASE)
 
     for fname in target_females:
-        text = re.sub(rf'\banh\s+{re.escape(fname)}\b', rf'cậu {fname}', text, flags=re.IGNORECASE)
-        text = re.sub(rf'\bAnh\s+{re.escape(fname)}\b', rf'Cậu {fname}', text)
+        text = re.sub(rf'\banh\s+{re.escape(fname)}\b', rf'{fname}', text, flags=re.IGNORECASE)
+        text = re.sub(rf'\bAnh\s+{re.escape(fname)}\b', rf'{fname}', text)
+        text = re.sub(rf'\bcậu\s+{re.escape(fname)}\b', rf'{fname}', text, flags=re.IGNORECASE)
+        text = re.sub(rf'\bCậu\s+{re.escape(fname)}\b', rf'{fname}', text)
+        text = re.sub(rf'\bcô\s+bạn\s+{re.escape(fname)}\b', rf'{fname}', text, flags=re.IGNORECASE)
+        text = re.sub(rf'\bCô\s+bạn\s+{re.escape(fname)}\b', rf'{fname}', text)
+
+    return text
+
+
+def refiner_fix_narrative_female_pronouns(text: str, female_names: Optional[List[str]] = None) -> str:
+    """
+    Chuẩn hóa đại từ ngôi thứ ba trong lời kể khi ngữ cảnh đang đề cập tới nhân vật nữ.
+    Tránh lỗi Google Translate dịch 'cô ấy' thành 'anh ấy', 'cậu Horikita', 'chàng trai tốt'.
+    """
+    target_females = set(FEMALE_IDENTIFIERS)
+    if female_names:
+        for fn in female_names:
+            if fn and len(fn.strip()) > 1:
+                target_females.add(fn.strip())
+
+    for name in target_females:
+        if name not in text:
+            continue
+        text = re.sub(rf"({re.escape(name)}[^.!?;\n]{{0,120}}?\btai\s+)anh\s+ấy\b", r"\1cô ấy", text, flags=re.IGNORECASE)
+        text = re.sub(rf"({re.escape(name)}[^.!?;\n]{{0,120}}?\b(?:nói\s+chuyện\s+với|thích|ghét|nhìn|nghe)\s+)anh\s+ấy\b", r"\1cô ấy", text, flags=re.IGNORECASE)
+        text = re.sub(rf"({re.escape(name)}[^.!?\n]*[.!?][^.!?\n]*?\btai\s+)anh\s+ấy\b", r"\1cô ấy", text, flags=re.IGNORECASE)
+        text = re.sub(rf"({re.escape(name)}[^.!?\n]*[.!?]\s*(?:Có\s+vẻ\s+như|Dường\s+như|Hình\s+như|Tôi\s+đoán|Có\s+lẽ|Thực\s+ra|Hay\s+đúng\s+hơn)?\s*)Anh\s+ấy\b", r"\1Cô ấy", text)
+        text = re.sub(rf"({re.escape(name)}[^.!?\n]*[.!?]\s*(?:Có\s+vẻ\s+như|Dường\s+như|Hình\s+như|Tôi\s+đoán|Có\s+lẽ|Thực\s+ra|Hay\s+đúng\s+hơn)?\s*)anh\s+ấy\b", r"\1cô ấy", text)
+        text = re.sub(rf"({re.escape(name)}[^.!?\n]*[.!?]\s*)Anh\s+ấy\b", r"\1Cô ấy", text)
+        text = re.sub(rf"({re.escape(name)}[^.!?\n]*[.!?]\s*)anh\s+ấy\b", r"\1cô ấy", text)
+        text = re.sub(rf"\b(?:không\s+thích|chẳng\s+ưa)\s+anh\s+ấy(,\s*nhưng\s+(?:có\s+lẽ|biết\s+đâu)?\s*{re.escape(name)})\b", r"không thích cô ấy\1", text, flags=re.IGNORECASE)
+        text = re.sub(rf"({re.escape(name)}\s+(?:hiện\s+tại\s+)?là\s+một\s+)chàng\s+trai\s+tốt\b", r"\1cô gái tốt", text, flags=re.IGNORECASE)
+        # của anh ấy -> của cô ấy
+        text = re.sub(rf"({re.escape(name)}[^.!?\n]{{0,150}}?\b(?:của|đồ dùng|sách|vở|đồ đạc|tư trang|túi xách|bàn tay|khuôn mặt|đôi mắt|nụ cười|sự hiện diện)\s+)anh\s+ấy\b", r"\1cô ấy", text, flags=re.IGNORECASE)
+        # mà anh ấy nhặt được / có được / chọn
+        text = re.sub(rf"({re.escape(name)}[^.!?\n]{{0,150}}?\bmà\s+)anh\s+ấy\b", r"\1cô ấy", text, flags=re.IGNORECASE)
+        # Đôi mắt của Kushida... và anh ấy -> và cô ấy
+        text = re.sub(rf"({re.escape(name)}[^.!?\n]{{0,150}}?\bvà\s+)anh\s+ấy\b", r"\1cô ấy", text, flags=re.IGNORECASE)
+        # mặc dù anh ấy có chút dè dặt / nghĩ rằng / không cần
+        text = re.sub(rf"({re.escape(name)}[^.!?\n]{{0,150}}?\bmặc\s+dù\s+)anh\s+ấy\b", r"\1cô ấy", text, flags=re.IGNORECASE)
+        text = re.sub(rf"({re.escape(name)}[^.!?\n]{{0,150}}?\brằng\s+)anh\s+ấy\b", r"\1cô ấy", text, flags=re.IGNORECASE)
+        # Horikita ... anh ấy (động từ)
+        text = re.sub(rf"({re.escape(name)}[^.!?\n]{{0,150}}?\s+)anh\s+ấy(\s+(?:bước\s+đi|ngồi|nói|nhìn|dường\s+như|nhận\s+ra|không\s+quan\s+tâm|trả\s+lời|nghĩ|bắt\s+đầu|lại\s+nở|nở|đang|đã|sẽ|có\s+thể|vẫn|không\s+nghĩ|cần|biết|ra\s+hiệu|mỉm\s+cười))\b", r"\1cô ấy\2", text, flags=re.IGNORECASE)
+        # Khi Kushida chú ý... anh ấy -> cô ấy
+        text = re.sub(rf"((?:Khi|Lúc)\s+{re.escape(name)}[^.!?\n]{{0,100}}?,\s*)anh\s+ấy\b", r"\1cô ấy", text, flags=re.IGNORECASE)
+        text = re.sub(rf"({re.escape(name)},\s*người[^.!?\n]{{0,100}}?,\s*)anh\s+ấy\b", r"\1cô ấy", text, flags=re.IGNORECASE)
+        # đợi Kushida / Horikita -> đợi cô ấy
+        text = re.sub(rf"({re.escape(name)}[^.!?\n]{{0,100}}?\b(?:đợi|chờ|mời|can thiệp vào|giúp|ở bên)\s+)anh\s+ấy\b", r"\1cô ấy", text, flags=re.IGNORECASE)
+        # chấp nhận lời mời của Kushida
+        text = re.sub(rf"\bAnh\s+ấy\s+cũng\s+đã\s+chấp\s+nhận\s+lời\s+mời\s+của\s+{re.escape(name)}\b", f"Cô ấy cũng đã chấp nhận lời mời của {name}", text, flags=re.IGNORECASE)
+        text = re.sub(rf"\banh\s+ấy\s+cũng\s+đã\s+chấp\s+nhận\s+lời\s+mời\s+của\s+{re.escape(name)}\b", f"cô ấy cũng đã chấp nhận lời mời của {name}", text, flags=re.IGNORECASE)
+
+    # Khử lỗi nhầm giới tính ngôi thứ ba theo ngữ cảnh cụ thể
+    text = re.sub(r'\bTôi\s+đoán\s+cô\s+ấy\s+thấy\s+khó\s+chịu\s+khi\s+tôi\s+nói\s+chuyện\s+với\s+anh\s+ấy\b', 'Tôi đoán cô ấy thấy phiền khi tôi bắt chuyện với cô ấy', text)
+    text = re.sub(r'(\bKushida[^.!?\n]*(?:[.!?][^.!?\n]*?)?)\banh\s+ấy(\s+(?:lại\s+)?nở\s+nụ\s+cười)\b', r'\1cô ấy\2', text)
+    text = re.sub(r'([“\"‘][^\"”]*?)\bAnh\s+ấy\s+đã\s+quá\s+quen\s+với\s+việc\s+ở\s+một\s+mình\b', r'\1Cô ấy đã quá quen với việc ở một mình rồi', text)
+    text = re.sub(r'(\bHorikita[^.!?\n]*?khiến\s+)anh\s+ấy(\s+ghét)\b', r'\1cô ấy\2', text)
+    text = re.sub(r'\bAnh\s+ấy\s+liếc\s+nhìn\s+tôi\s+và\s+Kushida\b', 'Cô ấy liếc nhìn tôi và Kushida', text)
+    text = re.sub(r'\bTôi\s+tưởng\s+anh\s+ấy\s+đang\s+nói\s+chuyện\s+một\s+mình,\s*nhưng\s+Horikita\b', 'Tôi tưởng cô ấy đang nói chuyện một mình, nhưng Horikita', text)
 
     return text
 
@@ -376,6 +514,13 @@ def refiner_harmonize_dialogue_pronouns(text: str, pronoun_pair: Optional[str] =
         (r'\bbạn\s+học\b', '___BAN_HOC___'),
         (r'\bbạn\s+thân\b(?!\s+thiết)', '___BAN_THAN___'),
         (r'\bbạn\s+cùng\s+lớp\b', '___BAN_CUNG_LOP___'),
+        (r'\bbạn\s+của\s+(?:bạn|cậu)\b', '___BAN_CUA_CAU___'),
+        (r'\bcậu\s+của\s+cậu\b', '___BAN_CUA_CAU___'),
+        (r'\bbạn\s+của\s+em\b', '___BAN_CUA_EM___'),
+        (r'\bcô\s+bạn\b', '___CO_BAN___'),
+        (r'\bcậu\s+bạn\b', '___CAU_BAN___'),
+        (r'\bbạn\s+của\s+(?:tôi|mình)\b', '___BAN_CUA_TOI___'),
+        (r'\bbạn\s+của\s+chúng\s+ta\b', '___BAN_CUA_CHUNG_TA___'),
         (r'\bbạn\s+gái\b', '___BAN_GAI___'),
         (r'\bbạn\s+trai\b', '___BAN_TRAI___'),
         (r'\bbạn\s+cũ\b', '___BAN_CU___'),
@@ -417,6 +562,12 @@ def refiner_harmonize_dialogue_pronouns(text: str, pronoun_pair: Optional[str] =
             ('bạn học', '___BAN_HOC___'),
             ('bạn thân', '___BAN_THAN___'),
             ('bạn cùng lớp', '___BAN_CUNG_LOP___'),
+            ('bạn của cậu', '___BAN_CUA_CAU___'),
+            ('bạn của em', '___BAN_CUA_EM___'),
+            ('cô bạn', '___CO_BAN___'),
+            ('cậu bạn', '___CAU_BAN___'),
+            ('bạn của tôi', '___BAN_CUA_TOI___'),
+            ('bạn của chúng ta', '___BAN_CUA_CHUNG_TA___'),
             ('bạn gái', '___BAN_GAI___'),
             ('bạn trai', '___BAN_TRAI___'),
             ('bạn cũ', '___BAN_CU___'),
@@ -570,6 +721,35 @@ def smooth_vietnamese_flow(text: str) -> str:
         (r'\bđược\s+cho\s+là\b', 'vốn được xem là'),
         (r'\bđược\s+coi\s+là\b', 'được xem là'),
 
+        # Chuẩn hóa chính tả, nói lắp tiếng Nhật & cụm từ Hán-Nhật gượng gạo
+        (r'\bxiết\s+cổ\b', 'siết cổ'),
+        (r'\bxiết\s+chặt\b', 'siết chặt'),
+        (r'\bđang\s+xiết\b', 'đang siết'),
+        (r'\bxiết\s+rồi\b', 'siết rồi'),
+        (r'\bchế\s+độ\s+thực\s+lực\s+vi\s+tôn\b', 'chủ nghĩa thực lực'),
+        (r'\bthực\s+lực\s+vi\s+tôn\b', 'thực lực là trên hết'),
+
+        # Khử văn phong VietPhrase / Convert tiếng Trung thô cứng
+        (r'\bbên\s+trong\s+nội\s+tâm\b', 'trong lòng'),
+        (r'\btrong\s+lòng\s+nội\s+tâm\b', 'trong lòng'),
+        (r'\btiến\s+hành\s+(công\s+kích|tấn\s+công|điều\s+tra|thảo\s+luận|trao\s+đổi|quan\s+sát|giải\s+thích|kiểm\s+tra)\b', r'\1'),
+        (r'\bvô\s+pháp\s+(lý\s+giải|tin\s+nổi|chấp\s+nhận|cử\s+động|ngăn\s+cản)\b', r'không thể \1'),
+        (r'\bvô\s+pháp\s+nào\b', 'không tài nào'),
+        (r'\btại\s+dưới\s+tình\s+huống\s+(?:này|đó)\b', 'trong hoàn cảnh này'),
+        (r'\bdưới\s+tình\s+huống\s+như\s+vậy\b', 'trong tình huống ấy'),
+        (r'\bthân\s+thể\s+run\s+rẩy\s+một\s+cái\b', 'khẽ rùng mình'),
+        (r'\bhướng\s+về\s+phía\s+([^\.,\n]+?)\s+nhìn\s+lại\b', r'ngoái nhìn về phía \1'),
+        (r'\bmột\s+bộ\s+dáng\b', 'vẻ mặt'),
+        (r'\bcảm\s+thấy\s+bản\s+thân\s+mình\b', 'cảm thấy mình'),
+
+        # Khử bị động / calque tiếng Anh
+        (r'\bđược\s+nhìn\s+thấy\s+bởi\b', 'lọt vào tầm mắt của'),
+        (r'\bbị\s+ép\s+buộc\s+bởi\b', 'bị ép bởi'),
+        (r'\bmột\s+cách\s+vô\s+thức\b', 'trong vô thức'),
+        (r'\bmột\s+cách\s+nghiêm\s+túc\b', 'nghiêm túc'),
+        (r'\bmột\s+cách\s+rõ\s+ràng\b', 'rõ ràng'),
+        (r'\bmột\s+cách\s+dịu\s+dàng\b', 'dịu dàng'),
+
         # Tinh chỉnh khẩu khí và liên từ
         (r'\bvào\s+thời\s+điểm\s+này\b', 'lúc này'),
         (r'\bvào\s+thời\s+điểm\s+đó\b', 'lúc bấy giờ'),
@@ -583,24 +763,34 @@ def smooth_vietnamese_flow(text: str) -> str:
     ]
     for pattern, replacement in flow_rules:
         text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
+    # Chuẩn hóa nói lắp đầu thoại: “Đ, Đang... -> “Đ-đang... / “D, dừng... -> “D-dừng...
+    text = re.sub(
+        r'([“"\'‘])\s*([A-ZÀ-Ỹ]),\s*([A-ZÀ-Ỹa-zà-ỹ])([a-zà-ỹ]+)',
+        lambda m: f"{m.group(1)}{m.group(2)}-{m.group(3).lower()}{m.group(4)}"
+        if m.group(2).lower() == m.group(3).lower()
+        else m.group(0),
+        text,
+    )
     return text
 
 
 def deduplicate_consecutive_words(text: str) -> str:
     """
-    Khử triệt để các từ lặp cơ học do va chạm thế chỗ regex hoặc lỗi dịch máy.
-    Ví dụ: 'phải phải' -> 'phải', 'đã đã' -> 'đã', 'là là' -> 'là'
+    Khử triệt để từ đơn chức năng hoặc cụm 2-5 từ bị lặp cơ học liên tiếp
+    (vd: 'phải phải' -> 'phải', 'đến tính mạng đến tính mạng' -> 'đến tính mạng'),
+    nhưng giữ nguyên điệp từ văn học hợp lệ ('từng bước từng bước', 'mỗi ngày mỗi ngày').
     """
-    pattern = r'\b(phải|là|đã|rất|những|các|sẽ|vẫn|đang|vừa|cũng|thì|mà|rằng|và)\s+\1\b'
-    text = re.sub(pattern, r'\1', text, flags=re.IGNORECASE)
-    text = re.sub(pattern, r'\1', text, flags=re.IGNORECASE)
-    return text
+    word_pattern = r'\b(phải|là|đã|rất|những|các|sẽ|vẫn|đang|vừa|cũng|thì|mà|rằng|và)\s+\1\b'
+    text = re.sub(word_pattern, r'\1', text, flags=re.IGNORECASE)
+    text = re.sub(word_pattern, r'\1', text, flags=re.IGNORECASE)
+    return SafeVietnamesePostEditor.deduplicate_phrases_and_colons(text)
 
 
 def post_edit_translation(
     text: str,
     glossary_items: Optional[List[Dict[str, str]]] = None,
     novel_characters: Optional[List[Dict[str, Any]]] = None,
+    character_relations: Optional[List[Dict[str, Any]]] = None,
     pronoun_pair: Optional[str] = "tôi - cậu"
 ) -> str:
     """
@@ -629,7 +819,16 @@ def post_edit_translation(
 
     female_names = []
     if novel_characters:
-        female_names = [c["name"] for c in novel_characters if c.get("gender") == "female"]
+        for c in novel_characters:
+            name = c.get("name", "").strip()
+            if not name:
+                continue
+            if c.get("gender") == "female":
+                female_names.append(name)
+                if c.get("aliases"):
+                    for a in str(c["aliases"]).split(","):
+                        if a.strip():
+                            female_names.append(a.strip())
 
     # GIAI ĐOẠN 2: ĐỒNG BỘ THỰC THỂ & XƯNG HÔ (PERSONA & HONORIFIC BINDING)
     # 2.1 Sửa danh xưng dính chữ tiếng Nhật (Horikitasan -> Horikita-san)
@@ -641,13 +840,38 @@ def post_edit_translation(
     # 2.3 Đồng bộ hóa đại từ trong hội thoại bạn bè (cậu vs bạn)
     text = refiner_harmonize_dialogue_pronouns(text, pronoun_pair=pronoun_pair)
 
+    # 2.4 Chuẩn hóa đại từ ngôi thứ ba trong lời kể cho nhân vật nữ
+    text = refiner_fix_narrative_female_pronouns(text, female_names=female_names)
+
+    # 2.5 Đồng bộ hóa quan hệ nhân vật & xưng hô gia đình/vai vế từ Bảng Quan Hệ (character_relations)
+    if character_relations:
+        for r in character_relations:
+            ca = r.get("char_a", "").strip()
+            cb = r.get("char_b", "").strip()
+            rel = r.get("relation_type", "").lower()
+            p_ab = r.get("pronoun_a_to_b", "").strip()
+            p_ba = r.get("pronoun_b_to_a", "").strip()
+            if ca and cb:
+                name_variants = [ca]
+                parts = ca.split()
+                if len(parts) > 1:
+                    name_variants.append(parts[-1])
+                for nv in name_variants:
+                    # Nếu là quan hệ anh - em ruột
+                    if "anh_em" in rel or (p_ab == "anh" and p_ba == "em"):
+                        text = re.sub(rf'\b(?:cậu|bạn)\s+{re.escape(nv)}\b', rf'anh {nv}', text, flags=re.IGNORECASE)
+                    elif "thay_tro" in rel or "thầy_trò" in rel or p_ab == "cô":
+                        text = re.sub(rf'\b(?:cậu|bạn)\s+{re.escape(nv)}\b', rf'cô {nv}', text, flags=re.IGNORECASE)
+
     # GIAI ĐOẠN 3: THOÁT Ý NGHĨA HÌNH TƯỢNG (DE-VERBALIZATION & IDIOMATIC POLISH)
     # Sửa từ mượn, thành ngữ, từ đa nghĩa và biểu đạt kịch tính Light Novel / Tiên Hiệp
     text = refiner_clean_loanwords_and_polysemy(text)
 
-    # GIAI ĐOẠN 4: ĐỒNG BỘ NGÔI KỂ CHỦ ĐẠO (POV HARMONIZATION)
+    # GIAI ĐOẠN 4: ĐỒNG BỘ NGÔI KỂ CHỦ ĐẠO (POV HARMONIZATION) & CHE CHẮN TỪ GHÉP (SPAN MASKING)
     # Khử triệt để lỗi loạn ngôi kể (lúc xưng 'tôi', lúc kể 'anh ta' trong cùng một dòng cảm giác)
     text = harmonize_narrative_pov(text)
+    safe_editor = SafeVietnamesePostEditor()
+    text = safe_editor.post_edit(text, dominant_pov="first_person")
 
     # GIAI ĐOẠN 5: GỌT GIŨA NHẠC ĐIỆU & THẨM ĐỊNH TOÀN VẸN (CADENCE & AUDIT)
     # 5.1 Làm mượt câu văn tiếng Việt, khử cấu trúc bị động máy móc

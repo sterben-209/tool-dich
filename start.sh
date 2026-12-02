@@ -8,8 +8,8 @@ echo "=========================================================="
 echo "   TOOL DICH - HE THONG DICH TIEU THUYET CHUYEN NGHIEP    "
 echo "=========================================================="
 
-# Create storage directory
-mkdir -p storage/uploads storage/exports
+# Create storage directories
+mkdir -p storage/uploads storage/exports storage/covers storage/models
 
 # Check environment file
 if [ ! -f .env ]; then
@@ -19,16 +19,14 @@ fi
 
 # Determine package manager
 if command -v uv >/dev/null 2>&1; then
-    echo "[+] Phat hien uv - Su dung uv de tang toc do..."
-    if [ ! -d ".venv" ]; then
-        echo "[+] Dang tao moi truong ao .venv bang uv..."
-        uv venv .venv
-    fi
-    echo "[+] Kiem tra va cai dat dependencies..."
-    uv pip install -r requirements.txt
-    
+    echo "[+] Phat hien uv - Cai dat nhanh tu pyproject.toml / uv.lock..."
+    uv sync || {
+        [ ! -d ".venv" ] && uv venv .venv
+        uv pip install -r requirements.txt
+    }
+
     echo "=========================================================="
-    echo " [+] Dang khoi dong Web Server..."
+    echo " [+] Dang khoi dong Web Server (Free Mode san sang)..."
     echo " [+] Truy cap ngay tai: http://localhost:8000"
     echo "=========================================================="
     uv run python main.py

@@ -20,9 +20,15 @@ class SingleTranslateRequest(BaseModel):
     provider: Optional[str] = None
     model: Optional[str] = None
     temperature: float = 0.3
+    free_mode: Optional[bool] = None
 
 
-async def process_translate_chapter(chapter_id: str, provider: Optional[str] = None, model: Optional[str] = None) -> dict:
+async def process_translate_chapter(
+    chapter_id: str,
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+    free_mode: Optional[bool] = None,
+) -> dict:
     """Hàm lõi thực hiện toàn bộ quy trình dịch 1 chương"""
     async with await get_db_connection() as conn:
         async with conn.execute("""
@@ -46,6 +52,7 @@ async def process_translate_chapter(chapter_id: str, provider: Optional[str] = N
     # 1. Lấy thông tin Story Bible và hồ sơ nhân vật (Non-spoil Context)
     novel_ctx = await get_novel_context(novel_id)
     novel_characters = novel_ctx.get("characters", [])
+    character_relations = novel_ctx.get("relations", [])
     world_setting = novel_ctx.get("world_setting", "")
     default_pronoun_pair = novel_ctx.get("default_pronoun_pair", "tôi - cậu")
 
@@ -62,12 +69,16 @@ async def process_translate_chapter(chapter_id: str, provider: Optional[str] = N
         genre=genre,
         source_lang=source_lang,
         novel_characters=novel_characters,
+        character_relations=character_relations,
         default_pronoun_pair=default_pronoun_pair,
         glossary_items=glossary_items,
         context_summary=context_summary,
         world_setting=world_setting,
         provider=provider,
-        model=model
+        model=model,
+        novel_id=novel_id,
+        chapter_index=chapter_idx,
+        free_mode=free_mode,
     )
 
     if not success or not translated_content or not translated_content.strip():
@@ -81,12 +92,16 @@ async def process_translate_chapter(chapter_id: str, provider: Optional[str] = N
         return {"success": False, "error": err_msg}
 
     # Lưu kết quả hoàn chỉnh vào database
+    lit_score = 85.0
+    if isinstance(meta, dict) and "human_pipeline" in meta:
+        lit_score = meta["human_pipeline"].get("stage5_audit", {}).get("literary_score", 85.0)
+
     async with await get_db_connection() as conn:
         await conn.execute("""
             UPDATE chapters 
-            SET translated_title = ?, translated_text = ?, status = 'completed', error_message = '', updated_at = CURRENT_TIMESTAMP 
+            SET translated_title = ?, translated_text = ?, literary_score = ?, status = 'completed', error_message = '', updated_at = CURRENT_TIMESTAMP 
             WHERE id = ?
-        """, (translated_title, translated_content, chapter_id))
+        """, (translated_title, translated_content, lit_score, chapter_id))
         
         # Cập nhật số chương hoàn thành của truyện
         await conn.execute("""
@@ -121,12 +136,11 @@ async def process_translate_chapter(chapter_id: str, provider: Optional[str] = N
 async def api_translate_single_chapter(chapter_id: str, req: SingleTranslateRequest):
     """Endpoint REST dịch một chương đơn"""
     try:
-        res = await process_translate_chapter(chapter_id, provider=req.provider, model=req.model)
-        if not res["success"]:
-            raise HTTPException(status_code=500, detail=res.get("error", "Lỗi dịch chương"))
+        res = await process_translate_chapter(chapter_id, provider=req.provider, model=req.model, free_mode=req.free_mode)
         return res
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"Lỗi dịch chương {chapter_id}: {e}", exc_info=True)
+        return {"success": False, "error": f"Lỗi dịch chương: {str(e)}"}
 
 
 @router.websocket("/ws/translate/{novel_id}")
@@ -146,6 +160,7 @@ async def websocket_batch_translate(websocket: WebSocket, novel_id: str):
                 end_idx = data.get("end_chapter_index", 999999)
                 provider = data.get("provider")
                 model = data.get("model")
+                free_mode = data.get("free_mode")
 
                 async with await get_db_connection() as conn:
                     async with conn.execute("""
@@ -178,14 +193,16 @@ async def websocket_batch_translate(websocket: WebSocket, novel_id: str):
                     })
 
                     # Dịch chương
-                    res = await process_translate_chapter(chap_id, provider=provider, model=model)
+                    res = await process_translate_chapter(chap_id, provider=provider, model=model, free_mode=free_mode)
 
                     if res.get("success"):
+                        lit_score = res.get("meta", {}).get("human_pipeline", {}).get("stage5_audit", {}).get("literary_score")
                         await websocket.send_json({
                             "event": "chapter_done",
                             "chapter_id": chap_id,
                             "chapter_index": chap_idx,
                             "translated_title": res.get("translated_title"),
+                            "literary_score": lit_score,
                             "snippet": res.get("translated_text", "")[:200] + "...",
                             "current": i,
                             "total": total_batch,

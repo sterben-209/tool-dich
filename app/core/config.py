@@ -25,9 +25,12 @@ class Settings(BaseSettings):
     groq_api_keys: str = ""
     deepseek_api_key: str = ""
     ollama_base_url: str = "http://localhost:11434"
-    
-    # Defaults
-    active_provider: str = "gemini"
+    local_slm_model_path: str = "storage/models/qwen2.5-7b-instruct-q4_k_m.gguf"
+    local_slm_server_url: str = "http://127.0.0.1:8089/v1/chat/completions"
+
+    # Defaults & Free Mode
+    free_mode: bool = True
+    active_provider: str = "free"
     active_model: str = "gemini-2.5-flash"
     default_genre: str = "xianxia"
     

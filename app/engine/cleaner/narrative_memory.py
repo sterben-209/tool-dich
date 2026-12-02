@@ -117,6 +117,34 @@ async def generate_and_save_chapter_summary(
     except Exception as e:
         logger.warning(f"Lỗi lưu chapter_summaries: {e}")
 
+    # 4. Trích xuất sự kiện dài hạn vào Knowledge Graph & SQLite FTS5
+    try:
+        from app.engine.cleaner.knowledge_graph import LightweightKnowledgeGraph
+        events = LightweightKnowledgeGraph.extract_events_heuristic(
+            novel_id=novel_id,
+            chapter_number=chapter_idx,
+            translated_text=translated_text,
+            active_character_names=active_chars
+        )
+        if events:
+            async with await get_db_connection() as conn:
+                for ev in events:
+                    await conn.execute(
+                        """
+                        INSERT INTO chapter_events (
+                            novel_id, chapter_number, event_type,
+                            entities_mentioned, keywords, event_summary, raw_excerpt
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            ev["novel_id"], ev["chapter_number"], ev["event_type"],
+                            ev["entities_mentioned"], ev["keywords"], ev["event_summary"], ev["raw_excerpt"]
+                        )
+                    )
+                await conn.commit()
+    except Exception as e:
+        logger.debug(f"Lỗi trích xuất Knowledge Graph events: {e}")
+
     return summary_text
 
 
@@ -182,6 +210,29 @@ async def get_rolling_narrative_context(
 
     if prev_tail:
         lines.append(f"- Đoạn kết thúc của chương trước ({prev_title}):\n  \"{prev_tail.strip()}\"")
+
+    # 3. Truy vấn Ký ức xa & Đồ thị tri thức SQLite FTS5 (Long-Range Knowledge Graph)
+    try:
+        from app.core.database import db_manager
+        from app.engine.cleaner.knowledge_graph import LightweightKnowledgeGraph
+        read_conn = db_manager.create_connection(readonly=True)
+        try:
+            kg = LightweightKnowledgeGraph(read_conn)
+            cur = read_conn.execute("SELECT name, aliases FROM novel_characters WHERE novel_id = ?", (novel_id,))
+            chars = [dict(r) for r in cur.fetchall()]
+            active_chars = kg.detect_active_entities(prev_tail, chars) if chars and prev_tail else [c["name"] for c in chars[:4]]
+            bundle = kg.query_long_range_context(
+                novel_id=novel_id,
+                current_chapter_number=current_chapter_idx,
+                active_character_names=active_chars
+            )
+            kg_prompt = bundle.to_prompt_section()
+            if kg_prompt:
+                lines.append(f"\n{kg_prompt}")
+        finally:
+            read_conn.close()
+    except Exception as e:
+        logger.debug(f"Không thể truy vấn Knowledge Graph FTS5: {e}")
 
     return "\n".join(lines)
 

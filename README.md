@@ -1,28 +1,33 @@
-# 📚 Tool Dịch - Hệ Thống Dịch Tiểu Thuyết Đa Ngôn Ngữ Chuyên Nghiệp
+# 📚 Tool Dịch - Hệ Thống Dịch Tiểu Thuyết Đa Ngôn Ngữ (Nhật / Trung / Anh → Việt)
 
 <p align="center">
-  <b>Biến tiểu thuyết Trung, Nhật, Anh thành bản dịch Tiếng Việt chuẩn văn phong dịch giả người thật.</b><br/>
-  <i>Tích hợp Multi-Key Pool không lo cạn token, giao diện Split-View đối chiếu song song, xuất file EPUB 1-click.</i>
+  <b>Dịch tiểu thuyết Nhật Bản, Trung Quốc và Tiếng Anh sang Tiếng Việt tự nhiên như dịch giả người thật.</b><br/>
+  <i>Chạy được ngay ở Chế độ Miễn Phí (0 API Key), hỗ trợ Gemini / Groq / Ollama / Local GGUF, Split-View đối chiếu song song, CLI và xuất EPUB/TXT 1-click.</i>
 </p>
 
 ---
 
-## ✨ Điểm Nổi Bật
+## ✨ Tính Năng Nổi Bật
 
-- 🚀 **Không Giới Hạn Token / Lượt Dịch:** Cơ chế Multi-Key Pool tự động xoay tua danh sách API Key miễn phí (Google Gemini 2.0/2.5 Flash, Groq Llama-3.3 70B, DeepSeek). Gặp Rate Limit 429 tự động nhảy key tiếp theo!
-- 📖 **Văn Phong Tự Nhiên Như Người Dịch:**
-  - **Tiên hiệp / Cổ đại:** Chuẩn Hán Việt (Trúc Cơ, Kim Đan, Trảm Thiên Kiếm), xưng hô chuẩn mực (*Huynh - Đệ, Sư phụ - Đồ nhi, Bản tọa*).
-  - **Đô thị / Hiện đại:** Xưng hô đời thường, tự nhiên (*Anh - Em, Tôi - Cậu*).
-  - **Tây phương / Light Novel:** Danh hiệu quý tộc (*Ngài, Bệ hạ, Kỵ sĩ*), xử lý kính ngữ tiếng Nhật chuẩn xác.
-- 📑 **Đầu Vào Đa Định Dạng:** Nạp trực tiếp file **TXT** (tự động nhận diện bảng mã GBK, Shift-JIS, UTF-8), **PDF** (bóc tách 2 cột thông minh), và **Ảnh scan truyện** qua Vision AI.
-- 🖥️ **Giao Diện Split-View Hiện Đại:** Xem bản gốc và bản dịch song song đối chiếu, hỗ trợ đồng bộ cuộn trang (sync scrolling). Bôi đen từ bất kỳ để ghim vào **Từ Điển (Glossary)** cho các chương sau tự động áp dụng.
-- 📱 **Xuất Bản 1-Click:** Tải truyện hoàn chỉnh sang định dạng **EPUB** (đọc mượt trên Apple Books, Kindle, Kobo kèm mục lục bìa sách) hoặc **TXT**.
+- 🆓 **Chạy Ngay Không Cần API Key (`Free Mode`):** Chuỗi điều phối tự động ưu tiên chất lượng miễn phí:
+  `Gemini Free Key Pool` → `Groq Free Key Pool` → `Ollama Local` → `Local GGUF` → `Kilo Free AI` → `OVHcloud Free AI` → `Pollinations Keyless AI` → `Google GTX (dự phòng cuối)`.
+- 🌏 **Đa Ngôn Ngữ Chuẩn Xác (JA / ZH / EN → VI):**
+  - **Tiếng Nhật (Light Novel):** Tự động lọc furigana (`<rt>/<rp>`) khi nạp EPUB, bảo toàn kính ngữ (`-san`, `-kun`, `-chan`, `-sama`), xử lý nói lắp và ngữ khí khẩu ngữ.
+  - **Tiếng Trung (Tiên hiệp / Huyền huyễn / Đô thị):** Bóc tách nhân vật/danh hiệu, khử văn phong VietPhrase/convert thô cứng.
+  - **Tiếng Anh (Văn học / Fantasy / LN dịch):** Chuẩn hóa khoảng trắng OCR/HTML, khử câu bị động và calque Anh-Việt.
+- 🧠 **Pipeline Dịch Thuật Nhận Thức 5 Giai Đoạn (`HumanCognitivePipeline`):**
+  - **Story Bible + AI Quét Sâu:** Lưu giới tính, vai vế, ma trận quan hệ cặp đôi và cặp xưng hô xuyên suốt cả bộ truyện.
+  - **Knowledge Graph (SQLite FTS5) + Rolling Memory:** Nhắc lại ngữ cảnh nhân vật/sự kiện liên chương và dịch cuốn chiếu theo ngữ cảnh trượt (Sliding Context).
+  - **Style Exemplar Bank + Hậu Kỳ Văn Học:** 12 mẫu văn phong đa thể loại, kiểm tra nhịp điệu & tự động Micro-Repair theo cơ chế Quality Ratchet.
+- 🖥️ **Đủ Cả Web UI Lẫn CLI:** Giao diện đối chiếu song ngữ (chế độ Song ngữ / Chỉ dịch / Chỉ gốc, khóa cuộn, bôi đen ghim Từ Điển, OCR ảnh scan) + dòng lệnh [`cli.py`](cli.py) + xuất **EPUB / TXT** 1-click.
 
 ---
 
-## ⚡ Khởi Chạy Nhanh (Quick Start)
+## ⚡ Cài Đặt & Chạy Trong 1 Phút (`git clone` là chạy)
 
-### Trên Linux / macOS
+> **Yêu cầu:** Python `>= 3.10` (khuyên dùng kèm [`uv`](https://docs.astral.sh/uv/) để cài cực nhanh, hoặc dùng `python3 -m venv` / `pip` có sẵn).
+
+### 1. Linux / macOS
 ```bash
 git clone https://github.com/sterben-209/tool-dich.git
 cd tool-dich
@@ -30,25 +35,63 @@ chmod +x start.sh
 ./start.sh
 ```
 
-### Trên Windows
-- Mở thư mục dự án và nhấp đúp vào file `start.bat`.
+### 2. Windows
+```bat
+git clone https://github.com/sterben-209/tool-dich.git
+cd tool-dich
+start.bat
+```
+*(Hoặc mở thư mục vừa clone và nhấp đúp vào `start.bat`.)*
 
-👉 Mở trình duyệt truy cập: **`http://localhost:8000`**
+👉 Sau khi khởi động, mở trình duyệt tại **`http://localhost:8000`**.
+Mặc định `.env.example` đã bật `FREE_MODE=true` và `ACTIVE_PROVIDER=free`, bạn có thể upload `.epub` / `.txt` / `.pdf` / ảnh và dịch thử ngay mà chưa cần điền API Key.
 
 ---
 
-## 📖 Trọn Bộ Tài Liệu Kỹ Thuật (Docs)
+## 🔑 Nâng Chất Lượng Cao Nhất (Miễn Phí Nhưng Ổn Định Hơn Gateway Công Cộng)
 
-Hệ thống được tài liệu hóa chi tiết 100% trong thư mục [`docs/`](docs/):
-- [**01. Kiến Trúc Hệ Thống (Architecture)**](docs/01_ARCHITECTURE.md): Sơ đồ luồng dữ liệu, Database Schema SQLite, cơ chế xoay key.
-- [**02. Hướng Dẫn Cài Đặt (Getting Started)**](docs/02_GETTING_STARTED.md): Hướng dẫn chi tiết Linux, Windows, macOS và cách lấy API Key miễn phí.
-- [**03. Đặc Tả API (API Specification)**](docs/03_API_SPECIFICATION.md): Tài liệu toàn bộ REST Endpoints và giao thức WebSocket.
-- [**04. Cẩm Nang Văn Phong (Prompt Engineering)**](docs/04_PROMPT_ENGINEERING_GUIDE.md): Ma trận đại từ nhân xưng, quy tắc Hán Việt, sliding context.
-- [**05. Quy Chuẩn Code (Coding Rules)**](docs/05_CODING_RULES_AND_STANDARDS.md): PEP 8, Type-hinting, quy tắc Async/Await.
-- [**06. Cẩm Nang Fix Bug (Troubleshooting)**](docs/06_TROUBLESHOOTING_RUNBOOK.md): Xử lý lỗi 429 quota, lỗi font Trung/Nhật, PDF scan, OOM.
-- [**07. Kế Hoạch & Tiến Độ (Task Roadmap)**](docs/07_TASK_ROADMAP.md): Checklist nghiệm thu tính năng từng giai đoạn.
+1. **Dùng Key Miễn Phí (khuyên dùng cho bộ truyện dài):** Vào mục **Cài Đặt & Keys** (`/settings`) hoặc điền vào `.env`:
+   - `GEMINI_API_KEYS`: Lấy miễn phí tại [Google AI Studio](https://aistudio.google.com/apikey) (hỗ trợ dán nhiều key cách nhau dấu phẩy để xoay vòng).
+   - `GROQ_API_KEYS`: Lấy miễn phí tại [Groq Console](https://console.groq.com/keys).
+2. **Dùng AI Offline 100% Trên Máy:**
+   - **Ollama:** Cài Ollama, kéo model (vd `ollama pull qwen2.5:14b`) và giữ `OLLAMA_BASE_URL=http://localhost:11434`.
+   - **Local GGUF (`llama.cpp`):** Đặt file `.gguf` vào `storage/models/` hoặc trỏ `LOCAL_SLM_SERVER_URL`.
+
+---
+
+## 💻 Sử Dụng Qua Dòng Lệnh (CLI)
+
+Kiểm tra trạng thái toàn bộ các engine miễn phí & keys hiện có:
+```bash
+python cli.py status
+```
+
+Dịch nhanh file `.epub` hoặc `.txt` từ terminal (hỗ trợ lưu vào DB và xuất EPUB/TXT):
+```bash
+python cli.py translate ./truyen.epub --lang ja --genre lightnovel --free --chapters 1-5 --export-epub ./output.epub
+```
+
+---
+
+## 🧪 Chạy Bộ Kiểm Thử (Tests)
+
+```bash
+python -m compileall -q app cli.py main.py
+python -m unittest discover -s tests -v
+```
+
+---
+
+## 📖 Tài Liệu Kỹ Thuật (`docs/`)
+
+- [`docs/01_ARCHITECTURE.md`](docs/01_ARCHITECTURE.md) — Kiến trúc hệ thống & SQLite schema
+- [`docs/02_GETTING_STARTED.md`](docs/02_GETTING_STARTED.md) — Hướng dẫn cài đặt chi tiết
+- [`docs/03_API_SPECIFICATION.md`](docs/03_API_SPECIFICATION.md) — REST Endpoints & WebSocket
+- [`docs/04_PROMPT_ENGINEERING_GUIDE.md`](docs/04_PROMPT_ENGINEERING_GUIDE.md) — Prompt đa ngôn ngữ & văn phong
+- [`docs/06_TROUBLESHOOTING_RUNBOOK.md`](docs/06_TROUBLESHOOTING_RUNBOOK.md) — Xử lý lỗi thường gặp
 
 ---
 
 ## 🛡️ License
+
 Phát hành theo giấy phép MIT License. Sử dụng tự do cho mục đích cá nhân và cộng đồng dịch thuật.

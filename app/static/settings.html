@@ -72,17 +72,46 @@
           <input type="text" id="groq_api_keys" class="form-control" placeholder="gsk_your_groq_key_here...">
         </div>
 
-        <!-- DeepSeek & Ollama Grid -->
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+        <!-- DeepSeek & Ollama Row -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-bottom: 1rem; align-items: end;">
           <div class="form-group" style="margin-bottom: 0;">
-            <label>DeepSeek API Key (Tùy chọn - V3 / R1)</label>
+            <label for="deepseek_api_key">DeepSeek API Key (Trả phí, tùy chọn)</label>
             <input type="password" id="deepseek_api_key" class="form-control" placeholder="sk-your-deepseek-api-key...">
           </div>
 
           <div class="form-group" style="margin-bottom: 0;">
-            <label>Ollama Base URL (Mô hình Local trên máy)</label>
+            <label for="ollama_base_url">Ollama Base URL (Offline trên máy)</label>
             <input type="text" id="ollama_base_url" class="form-control" placeholder="http://localhost:11434">
           </div>
+        </div>
+
+        <!-- Local GGUF Row -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="local_slm_model_path">Local GGUF Model Path (llama.cpp Offline)</label>
+            <input type="text" id="local_slm_model_path" class="form-control" placeholder="storage/models/qwen2.5-7b-instruct-q4_k_m.gguf">
+          </div>
+
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="local_slm_server_url">Local GGUF Server URL (OpenAI-compatible)</label>
+            <input type="text" id="local_slm_server_url" class="form-control" placeholder="http://127.0.0.1:8089/v1/chat/completions">
+          </div>
+        </div>
+
+        <!-- Free Mode Banner -->
+        <div class="card" style="background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.35); margin-bottom: 1.5rem;">
+          <label style="display: flex; align-items: flex-start; gap: 0.75rem; cursor: pointer; margin: 0;">
+            <input type="checkbox" id="free_mode" checked style="margin-top: 0.25rem; width: 18px; height: 18px;">
+            <div>
+              <div style="font-weight: 700; color: var(--accent-emerald); font-size: 0.98rem;">
+                🆓 Bật Chế Độ Miễn Phí 100% (Quality-First Free Mode)
+              </div>
+              <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 0.25rem 0 0 0; line-height: 1.45;">
+                Ưu tiên dịch văn học chất lượng cao hoàn toàn miễn phí theo chuỗi:
+                <b>Free Key Pool (Gemini / Groq) → Local Offline (Ollama / GGUF) → Pollinations Free AI (không cần key) → Google GTX (chỉ dùng dự phòng cuối)</b>. Không bao giờ gọi API trả phí khi tùy chọn này đang bật.
+              </p>
+            </div>
+          </label>
         </div>
 
         <hr style="border: 0; border-top: 1px solid var(--border-subtle); margin: 1.8rem 0;">
@@ -91,33 +120,44 @@
         <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 1rem;">🎯 Chỉ Định Nhà Cung Cấp & Mô Hình Mặc Định</h3>
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem;">
           <div class="form-group">
-            <label>Nhà Cung Cấp Đang Kích Hoạt</label>
+            <label for="active_provider">Nhà Cung Cấp Đang Kích Hoạt</label>
             <select id="active_provider" class="form-control">
+              <option value="free">🆓 Auto Free Mode (Chất lượng cao nhất miễn phí)</option>
               <option value="gemini">Google Gemini (Miễn phí, Context 1M, Dịch tự nhiên nhất)</option>
+              <option value="groq">Groq Cloud (Miễn phí - Siêu tốc Llama 3.3 70B)</option>
+              <option value="ollama">Ollama (Miễn phí Offline trên GPU/CPU máy)</option>
+              <option value="local_slm">Local GGUF SLM (Miễn phí Offline Qwen2.5 / Llama)</option>
+              <option value="kilo">⚡ Kilo Free AI (200 req/h - KHÔNG CẦN API KEY)</option>
+              <option value="ovh">☁️ OVHcloud Free AI (DeepSeek V4.1 / Llama 3.3 - KHÔNG CẦN KEY)</option>
               <option value="pollinations">🌟 Pollinations AI (Miễn phí 100% - KHÔNG CẦN API KEY)</option>
               <option value="google_free">🌐 Google Translate GTX (Siêu tốc - KHÔNG CẦN API KEY)</option>
-              <option value="groq">Groq Cloud (Siêu tốc Llama 3.3 70B)</option>
-              <option value="deepseek">DeepSeek (V3 / R1)</option>
-              <option value="ollama">Ollama (Chạy Offline trên GPU máy)</option>
+              <option value="deepseek">DeepSeek (V3 / R1 - Trả phí)</option>
             </select>
           </div>
 
           <div class="form-group">
-            <label>Mô Hình Chỉ Định</label>
+            <label for="active_model">Mô Hình Chỉ Định</label>
             <select id="active_model" class="form-control">
               <option value="gemini-2.5-flash">gemini-2.5-flash (Chuẩn vàng - Nhanh, mượt, văn phong đẹp)</option>
+              <option value="baidu/ernie-5.5-flash-preview:free">baidu/ernie-5.5-flash-preview:free (Kilo Free - 2.6s, 1M ctx)</option>
+              <option value="kilo-auto/free">kilo-auto/free (Kilo Auto Router - Không cần key)</option>
+              <option value="DeepSeek-V4.1-Flash-1017">DeepSeek-V4.1-Flash-1017 (OVHcloud Free - Không cần key)</option>
+              <option value="Meta-Llama-3_3-70B-Instruct">Meta-Llama-3_3-70B-Instruct (OVHcloud Free - Không cần key)</option>
               <option value="openai">openai / gpt-4o-mini (Pollinations Free AI)</option>
               <option value="mistral">mistral-large (Pollinations Free AI)</option>
-              <option value="qwen">qwen-2.5-coder (Pollinations Free AI)</option>
+              <option value="qwen">qwen-2.5 (Pollinations Free AI)</option>
               <option value="gtx-engine">gtx-engine (Google Web Translate Free)</option>
               <option value="gemini-2.0-flash">gemini-2.0-flash (Tốc độ cực cao)</option>
               <option value="gemini-1.5-pro">gemini-1.5-pro (Văn học cổ điển cao cấp)</option>
               <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile (Groq Cloud)</option>
               <option value="deepseek-chat">deepseek-chat (DeepSeek V3)</option>
               <option value="qwen2.5:14b">qwen2.5:14b (Ollama Local)</option>
+              <option value="local-gguf">local-gguf (Local GGUF Model)</option>
             </select>
           </div>
         </div>
+
+        <div id="provider-status-summary" style="display: none; margin-top: 1rem; padding: 0.9rem; border-radius: var(--radius-sm); background: var(--bg-input); border: 1px solid var(--border-subtle); font-size: 0.85rem;"></div>
 
         <div style="display: flex; justify-content: flex-end; margin-top: 1.8rem;">
           <button type="submit" class="btn btn-primary" style="padding: 0.75rem 2rem; font-size: 0.95rem;">

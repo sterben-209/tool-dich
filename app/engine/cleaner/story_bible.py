@@ -114,6 +114,85 @@ async def delete_character(char_id: str) -> bool:
     return True
 
 
+async def get_character_relations(novel_id: str) -> List[Dict[str, Any]]:
+    """Lấy danh sách quan hệ nhân vật và ma trận xưng hô của bộ truyện"""
+    async with await get_db_connection() as conn:
+        async with conn.execute(
+            """
+            SELECT id, novel_id, char_a, char_b, relation_type, affinity_score,
+                   pronoun_a_to_b, pronoun_b_to_a, context_note
+            FROM character_relations
+            WHERE novel_id = ?
+            ORDER BY id ASC
+            """,
+            (novel_id,)
+        ) as cursor:
+            rows = await cursor.fetchall()
+            return [dict(r) for r in rows]
+
+
+async def add_or_update_character_relation(
+    novel_id: str,
+    char_a: str,
+    char_b: str,
+    relation_type: str,
+    pronoun_a_to_b: str = "",
+    pronoun_b_to_a: str = "",
+    context_note: str = ""
+) -> Dict[str, Any]:
+    """Thêm hoặc cập nhật một quan hệ xưng hô giữa hai nhân vật"""
+    clean_a = char_a.strip()
+    clean_b = char_b.strip()
+    async with await get_db_connection() as conn:
+        async with conn.execute(
+            """
+            SELECT id FROM character_relations
+            WHERE novel_id = ? AND ((char_a = ? AND char_b = ?) OR (char_a = ? AND char_b = ?))
+            """,
+            (novel_id, clean_a, clean_b, clean_b, clean_a)
+        ) as cursor:
+            row = await cursor.fetchone()
+            if row:
+                rel_id = row["id"]
+                await conn.execute(
+                    """
+                    UPDATE character_relations
+                    SET relation_type = ?, pronoun_a_to_b = ?, pronoun_b_to_a = ?, context_note = ?
+                    WHERE id = ?
+                    """,
+                    (relation_type, pronoun_a_to_b, pronoun_b_to_a, context_note, rel_id)
+                )
+            else:
+                cursor_ins = await conn.execute(
+                    """
+                    INSERT INTO character_relations (novel_id, char_a, char_b, relation_type, pronoun_a_to_b, pronoun_b_to_a, context_note)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (novel_id, clean_a, clean_b, relation_type, pronoun_a_to_b, pronoun_b_to_a, context_note)
+                )
+                rel_id = cursor_ins.lastrowid
+        await conn.commit()
+
+    return {
+        "id": rel_id,
+        "novel_id": novel_id,
+        "char_a": clean_a,
+        "char_b": clean_b,
+        "relation_type": relation_type,
+        "pronoun_a_to_b": pronoun_a_to_b,
+        "pronoun_b_to_a": pronoun_b_to_a,
+        "context_note": context_note
+    }
+
+
+async def delete_character_relation(relation_id: int) -> bool:
+    """Xóa một quan hệ nhân vật"""
+    async with await get_db_connection() as conn:
+        await conn.execute("DELETE FROM character_relations WHERE id = ?", (relation_id,))
+        await conn.commit()
+    return True
+
+
 async def get_novel_context(novel_id: str) -> Dict[str, Any]:
     """Lấy thông tin ngữ cảnh tổng quan (Non-Spoil Dossier) của bộ truyện"""
     async with await get_db_connection() as conn:
@@ -131,7 +210,9 @@ async def get_novel_context(novel_id: str) -> Dict[str, Any]:
             novel_info = dict(row)
 
     characters = await get_novel_characters(novel_id)
+    relations = await get_character_relations(novel_id)
     novel_info["characters"] = characters
+    novel_info["relations"] = relations
     novel_info["female_characters"] = [c["name"] for c in characters if c["gender"] == "female"]
     novel_info["male_characters"] = [c["name"] for c in characters if c["gender"] == "male"]
     return novel_info
@@ -205,7 +286,7 @@ async def scan_and_enrich_story_bible(novel_id: str, sample_text: Optional[str] 
         'aliases': set()
     })
 
-    # a. Tìm kiếm qua hậu tố danh xưng tiếng Nhật (X-san, X-kun, X-chan, X-sensei...)
+    # a. Tìm kiếm qua hậu tố danh xưng tiếng Nhật (Romanized: X-san, X-kun...)
     for m in re.finditer(r'\b([A-Z][a-z]{2,15})-(san|kun|chan|sama|sensei|senpai)\b', full_sample):
         name, hon = m.group(1), m.group(2).lower()
         if name not in STOP_WORDS:
@@ -214,6 +295,39 @@ async def scan_and_enrich_story_bible(novel_id: str, sample_text: Optional[str] 
             if hon in ['chan']:
                 candidates[name]['female_score'] += 3
             elif hon in ['kun']:
+                candidates[name]['male_score'] += 3
+
+    # a2. Tìm kiếm tên tiếng Nhật nguyên bản + kính ngữ (綾小路くん, 堀北さん, 茶柱先生...)
+    jp_hon_map = {
+        'さん': 'san', 'くん': 'kun', 'ちゃん': 'chan',
+        '先輩': 'senpai', '先生': 'sensei', '様': 'sama'
+    }
+    jp_stop_prefixes = {'お兄', 'お姉', 'お父', 'お母', 'みな', 'みんな', '誰', '皆', 'お嬢', 'ご主', 'お客'}
+    for m in re.finditer(r'([\u4E00-\u9FFF\u30A0-\u30FF]{1,6})(さん|くん|ちゃん|先輩|先生|様)', full_sample):
+        name, raw_hon = m.group(1), m.group(2)
+        if name in jp_stop_prefixes or len(name) < 2:
+            continue
+        hon = jp_hon_map.get(raw_hon, raw_hon)
+        candidates[name]['count'] += 1
+        candidates[name]['honorifics'].add(hon)
+        if hon == 'chan':
+            candidates[name]['female_score'] += 3
+        elif hon == 'kun':
+            candidates[name]['male_score'] += 3
+
+    # a3. Tìm kiếm tên & danh xưng tiếng Trung nguyên bản (林动师兄, 萧炎, 仙子...)
+    zh_titles = [
+        ('仙子', 'female'), ('师姐', 'female'), ('师妹', 'female'), ('小姐', 'female'), ('姑娘', 'female'),
+        ('师兄', 'male'), ('师弟', 'male'), ('公子', 'male'), ('少爷', 'male'),
+        ('前辈', 'unknown'), ('长老', 'male'), ('宗主', 'male'), ('掌门', 'male')
+    ]
+    for zt, zg in zh_titles:
+        for m in re.finditer(rf'([\u4E00-\u9FFF]{{2,3}}){re.escape(zt)}', full_sample):
+            name = m.group(1)
+            candidates[name]['count'] += 2
+            if zg == 'female':
+                candidates[name]['female_score'] += 3
+            elif zg == 'male':
                 candidates[name]['male_score'] += 3
 
     # b. Tìm kiếm qua lời dẫn thoại trong tiếng Anh (said X, X said, replied X...)
@@ -360,4 +474,126 @@ async def scan_and_enrich_story_bible(novel_id: str, sample_text: Optional[str] 
         "pronoun_pair": detected_pronoun_pair,
         "world_setting": world_setting,
         "discovered_characters": discovered_list
+    }
+
+
+async def enrich_story_bible_with_llm(novel_id: str, max_chapters: int = 2) -> Dict[str, Any]:
+    """
+    Dùng AI LLM (bao gồm Free Mode) bóc tách sâu Nhân vật, Giới tính, Đại từ xưng hô
+    và Thuật ngữ Từ Điển từ các chương đầu tiên (hỗ trợ cả Tiếng Nhật, Trung, Anh).
+    Tự động fallback an toàn về Heuristic nếu không có LLM khả dụng.
+    """
+    import json
+    from app.engine.router.llm_router import router as llm_router
+
+    # Chạy heuristic nền trước
+    base_res = await scan_and_enrich_story_bible(novel_id)
+
+    ctx = await get_novel_context(novel_id)
+    if not ctx:
+        return base_res
+
+    texts: List[str] = []
+    async with await get_db_connection() as conn:
+        async with conn.execute(
+            "SELECT title, original_text FROM chapters WHERE novel_id = ? ORDER BY chapter_index ASC LIMIT ?",
+            (novel_id, max_chapters)
+        ) as cursor:
+            for row in await cursor.fetchall():
+                if row["original_text"]:
+                    texts.append(f"[{row['title']}]\n{row['original_text'][:3000]}")
+
+    if not texts:
+        return base_res
+
+    sample_blob = "\n\n".join(texts)[:5500]
+    source_lang = ctx.get("source_lang", "ja")
+    genre = ctx.get("genre", "lightnovel")
+
+    sys_prompt = (
+        "Bạn là chuyên gia phân tích văn học & biên tập tiểu thuyết đa ngôn ngữ (Nhật/Trung/Anh -> Việt).\n"
+        "Hãy đọc trích đoạn truyện và trả về JSON thuần (KHÔNG markdown ```json, KHÔNG giải thích) theo cấu trúc:\n"
+        '{"world_setting": "tóm tắt bối cảnh 1-2 câu tiếng Việt", '
+        '"default_pronoun_pair": "tôi - cậu", '
+        '"characters": [{"name": "Tên chuẩn (Latin/Hán Việt)", "aliases": "Tên gốc nếu có", "gender": "female|male|unknown", "role": "vai trò ngắn", "pronoun_self": "tôi", "pronoun_other": "cậu"}], '
+        '"glossary": [{"original_term": "từ gốc", "translated_term": "từ dịch chuẩn tiếng Việt", "category": "character|location|skill|item"}]}'
+    )
+    user_prompt = f"Ngôn ngữ gốc: {source_lang} | Thể loại: {genre}\n\nTrích đoạn:\n{sample_blob}"
+
+    ok, raw_resp, meta = await llm_router.translate(
+        system_prompt=sys_prompt,
+        user_content=user_prompt,
+        temperature=0.1,
+        run_post_editor=False,
+        allow_google_fallback=False,
+    )
+    if not ok or not raw_resp:
+        return base_res
+
+    cleaned = raw_resp.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```[a-zA-Z]*\n?", "", cleaned)
+        cleaned = re.sub(r"\n?```$", "", cleaned).strip()
+    m = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
+    if not m:
+        return base_res
+
+    try:
+        data = json.loads(m.group(0))
+    except Exception:
+        return base_res
+
+    if data.get("world_setting") or data.get("default_pronoun_pair"):
+        await update_novel_context(
+            novel_id=novel_id,
+            world_setting=data.get("world_setting") or None,
+            default_pronoun_pair=data.get("default_pronoun_pair") or None,
+        )
+
+    added_chars = []
+    for ch in data.get("characters", [])[:20]:
+        name = str(ch.get("name", "")).strip()
+        if not name:
+            continue
+        saved = await add_or_update_character(
+            novel_id=novel_id,
+            name=name,
+            gender=str(ch.get("gender", "unknown")),
+            aliases=str(ch.get("aliases", "")),
+            role=str(ch.get("role", "Nhân vật")),
+            pronoun_self=str(ch.get("pronoun_self", "tôi")),
+            pronoun_other=str(ch.get("pronoun_other", "cậu")),
+            notes=f"AI Extracted ({meta.get('provider', 'llm')})",
+        )
+        added_chars.append(saved)
+
+    added_glossary = 0
+    glossary_items = data.get("glossary", [])[:30]
+    if glossary_items:
+        async with await get_db_connection() as conn:
+            for item in glossary_items:
+                orig = str(item.get("original_term", "")).strip()
+                trans = str(item.get("translated_term", "")).strip()
+                cat = str(item.get("category", "character")).strip() or "character"
+                if not orig or not trans:
+                    continue
+                async with conn.execute(
+                    "SELECT id FROM glossaries WHERE novel_id = ? AND LOWER(original_term) = LOWER(?)",
+                    (novel_id, orig)
+                ) as cur:
+                    if not await cur.fetchone():
+                        await conn.execute(
+                            "INSERT INTO glossaries (id, novel_id, original_term, translated_term, category, notes) VALUES (?, ?, ?, ?, ?, ?)",
+                            (f"glo_{uuid.uuid4().hex[:8]}", novel_id, orig, trans, cat, "AI Extracted")
+                        )
+                        added_glossary += 1
+            await conn.commit()
+
+    logger.info(f"[Story Bible AI] Đã làm giàu {len(added_chars)} nhân vật & {added_glossary} thuật ngữ cho {novel_id}.")
+    return {
+        "novel_id": novel_id,
+        "ai_enriched": True,
+        "provider": meta.get("provider"),
+        "discovered_characters": added_chars or base_res.get("discovered_characters", []),
+        "added_glossary": added_glossary,
     }

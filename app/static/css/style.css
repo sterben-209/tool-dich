@@ -404,6 +404,8 @@ header {
   background-color: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .badge-cyan {
   background: rgba(56, 189, 248, 0.15);
@@ -572,6 +574,14 @@ body.reader-mode .split-container {
   height: 100%;
   position: relative;
   overflow: hidden;
+}
+
+.split-container.view-trans-only .split-pane:first-child {
+  display: none;
+}
+
+.split-container.view-orig-only .split-pane:last-child {
+  display: none;
 }
 
 .reader-main {

@@ -65,19 +65,19 @@
           <input type="file" id="file-input" name="file" accept=".txt,.pdf,.epub,.png,.jpg,.jpeg,.webp" style="display: none;">
         </div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 1.5rem;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 1.5rem; align-items: end;">
           <div class="form-group">
-            <label>Tên Truyện (Tự động điền theo tên file nếu để trống)</label>
+            <label for="novel-title-input">Tên Truyện (Bỏ trống = tên file)</label>
             <input type="text" name="title" id="novel-title-input" class="form-control" placeholder="Ví dụ: Phàm Nhân Tu Tiên">
           </div>
           <div class="form-group">
-            <label>Tác Giả</label>
-            <input type="text" name="author" class="form-control" placeholder="Ví dụ: Vong Ngữ">
+            <label for="novel-author-input">Tác Giả</label>
+            <input type="text" name="author" id="novel-author-input" class="form-control" placeholder="Ví dụ: Vong Ngữ">
           </div>
           <div class="form-group">
-            <label>Ngôn Ngữ Nguyên Tác</label>
-            <select name="source_lang" class="form-control">
-              <option value="auto" selected>✨ Tự động nhận diện ngôn ngữ (Khuyên dùng)</option>
+            <label for="novel-source-lang">Ngôn Ngữ Nguyên Tác</label>
+            <select name="source_lang" id="novel-source-lang" class="form-control">
+              <option value="auto" selected>✨ Tự động nhận diện</option>
               <option value="ja">🇯🇵 Tiếng Nhật (Nhật Văn)</option>
               <option value="zh">🇨🇳 Tiếng Trung (Trung Văn)</option>
               <option value="en">🇬🇧 Tiếng Anh (English)</option>

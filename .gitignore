@@ -13,9 +13,12 @@ __pycache__/
 # Application storage
 storage/
 *.db
+*.sqlite
 *.sqlite3
 *.epub
 *.pdf
+*.gguf
+*.log
 
 # Environment secrets
 .env

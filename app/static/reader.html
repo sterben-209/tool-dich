@@ -51,6 +51,13 @@
           <button id="btn-font-sans" class="typography-btn" onclick="setReaderFont('sans')">Hiện đại (Sans)</button>
         </div>
 
+        <!-- View Mode Switch -->
+        <div class="typography-toggle" title="Chuyển chế độ hiển thị song ngữ / một cột">
+          <button id="btn-view-split" class="typography-btn active" onclick="setReaderViewMode('split')">Song ngữ</button>
+          <button id="btn-view-trans" class="typography-btn" onclick="setReaderViewMode('trans')">Chỉ dịch</button>
+          <button id="btn-view-orig" class="typography-btn" onclick="setReaderViewMode('orig')">Chỉ gốc</button>
+        </div>
+
         <!-- Font Size Slider -->
         <div class="font-size-slider-box">
           <span>A-</span>
@@ -86,6 +93,9 @@
         </button>
         <a id="btn-export-reader-epub" href="#" download class="btn btn-success btn-sm" title="Tải toàn bộ cuốn sách định dạng EPUB hoàn chỉnh">
           📥 Xuất EPUB
+        </a>
+        <a id="btn-export-reader-txt" href="#" download class="btn btn-secondary btn-sm" title="Tải toàn bộ bản dịch định dạng TXT">
+          📄 Xuất TXT
         </a>
         <button onclick="saveCurrentChapter()" class="btn btn-secondary btn-sm" title="Phím tắt: Ctrl+S">
           💾 Lưu
@@ -248,13 +258,10 @@
       </p>
 
       <!-- Story Bible Tabs -->
-      <div style="display: flex; gap: 0.5rem; border-bottom: 1px solid var(--border-subtle); margin-bottom: 1.2rem; padding-bottom: 0.5rem;">
-        <button id="sb-tab-characters-btn" class="btn btn-primary btn-sm" onclick="switchStoryBibleTab('characters')">
-          👥 Nhân Vật & Ngữ Cảnh
-        </button>
-        <button id="sb-tab-memory-btn" class="btn btn-secondary btn-sm" onclick="switchStoryBibleTab('memory')">
-          📜 Mạch Truyện Luân Chuyển (<span id="sb-summary-count">0</span>)
-        </button>
+      <div style="display: flex; gap: 0.5rem; border-bottom: 1px solid var(--border-subtle); margin-bottom: 1.2rem; padding-bottom: 0.6rem; flex-wrap: wrap;">
+        <button id="sb-tab-characters-btn" class="btn btn-primary btn-sm" style="white-space: nowrap; display: inline-flex; align-items: center; gap: 0.35rem;" onclick="switchStoryBibleTab('characters')">👥 Nhân Vật & Ngữ Cảnh</button>
+        <button id="sb-tab-relations-btn" class="btn btn-secondary btn-sm" style="white-space: nowrap; display: inline-flex; align-items: center; gap: 0.35rem;" onclick="switchStoryBibleTab('relations')">🔗 Quan Hệ Cặp Đôi (<span id="sb-rel-count">0</span>)</button>
+        <button id="sb-tab-memory-btn" class="btn btn-secondary btn-sm" style="white-space: nowrap; display: inline-flex; align-items: center; gap: 0.35rem;" onclick="switchStoryBibleTab('memory')">📜 Mạch Truyện (<span id="sb-summary-count">0</span>)</button>
       </div>
 
       <!-- Tab 1: Characters & Context -->
@@ -262,9 +269,10 @@
         <!-- Settings: Genre & Pronouns -->
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.2rem;">
           <div class="form-group">
-            <label>Thể Loại (Genre)</label>
+            <label for="sb-genre-select">Thể Loại (Genre)</label>
             <select id="sb-genre-select" class="form-control">
-              <option value="modern_school">Học Đường Hiện Đại (Light Novel)</option>
+              <option value="lightnovel">🎌 Light Novel / Học Đường (Nhật Bản)</option>
+              <option value="modern_school">Học Đường Hiện Đại (Modern School)</option>
               <option value="xianxia">Tiên Hiệp / Cổ Phong (Xianxia)</option>
               <option value="western_fantasy">Tây Phương Kỳ Ảo (Western Fantasy)</option>
               <option value="urban">Đô Thị / Trọng Sinh</option>
@@ -284,9 +292,15 @@
         <!-- Character List Header & Actions -->
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem; margin-top: 1.2rem;">
           <h4 style="font-size: 1rem; font-weight: 600;">👥 Danh Sách Nhân Vật (<span id="sb-char-count">0</span>)</h4>
-          <div style="display: flex; gap: 0.5rem;">
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
             <button onclick="triggerAutoScanStoryBible()" class="btn btn-outline-cyan btn-sm" id="btn-scan-sb">
               🔍 Tự Động Quét Lại
+            </button>
+            <button onclick="triggerAiEnrichStoryBible()" class="btn btn-secondary btn-sm" id="btn-ai-enrich-sb" title="Dùng AI phân tích nhân vật & thuật ngữ cho Tiếng Nhật, Trung, Anh">
+              🤖 AI Quét Sâu (JA/ZH/EN)
+            </button>
+            <button onclick="saveSelectionAsStyleExemplar()" class="btn btn-secondary btn-sm" id="btn-save-style-exemplar" title="Lưu đoạn văn đang đọc/chọn vào Ngân hàng Văn Mẫu AI (Style Exemplar)">
+              ✨ Lưu Văn Mẫu AI
             </button>
             <button onclick="showAddCharRow()" class="btn btn-primary btn-sm">
               ➕ Thêm Nhân Vật
@@ -328,7 +342,50 @@
         </div>
       </div>
 
-      <!-- Tab 2: Rolling Narrative Memory Panel -->
+      <!-- Tab 2: Pairwise Character Relations & Pronouns -->
+      <div id="sb-panel-relations" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem;">
+          <p style="color: var(--text-secondary); font-size: 0.84rem; margin: 0;">
+            ⚡ Ma trận quan hệ nhân vật quy định nghiêm ngặt cách xưng hô (anh - em, Tiến Sĩ, tôi - cậu) giữa các cặp nhân vật.
+          </p>
+          <button onclick="showAddRelationRow()" class="btn btn-primary btn-sm">
+            ➕ Thêm Quan Hệ Cặp Đôi
+          </button>
+        </div>
+
+        <!-- Inline Add Relation Row (Hidden by default) -->
+        <div id="sb-add-relation-box" style="display: none; background: rgba(255,255,255,0.03); border: 1px dashed var(--accent-cyan); border-radius: var(--radius-sm); padding: 0.8rem; margin-bottom: 1rem;">
+          <div style="display: grid; grid-template-columns: 1.2fr 1.2fr 1.2fr 1fr 1fr 1.5fr auto; gap: 0.5rem; align-items: center;">
+            <input type="text" id="new-rel-char1" class="form-control form-control-sm" placeholder="Nhân vật A">
+            <input type="text" id="new-rel-char2" class="form-control form-control-sm" placeholder="Nhân vật B">
+            <input type="text" id="new-rel-type" class="form-control form-control-sm" placeholder="Quan hệ (anh_em...)">
+            <input type="text" id="new-rel-a-to-b" class="form-control form-control-sm" placeholder="A gọi B (em)">
+            <input type="text" id="new-rel-b-to-a" class="form-control form-control-sm" placeholder="B gọi A (anh)">
+            <input type="text" id="new-rel-note" class="form-control form-control-sm" placeholder="Ghi chú ngữ cảnh">
+            <button onclick="saveNewRelation()" class="btn btn-success btn-sm">Lưu</button>
+          </div>
+        </div>
+
+        <div style="max-height: 280px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);">
+          <table style="width: 100%; border-collapse: collapse; font-size: 0.86rem; text-align: left;">
+            <thead>
+              <tr style="background: rgba(14,20,34,0.8); border-bottom: 1px solid var(--border-subtle);">
+                <th style="padding: 0.6rem 0.8rem;">Nhân Vật A</th>
+                <th style="padding: 0.6rem 0.8rem;">Nhân Vật B</th>
+                <th style="padding: 0.6rem 0.8rem;">Mối Quan Hệ</th>
+                <th style="padding: 0.6rem 0.8rem;">Xưng Hô Hai Chiều</th>
+                <th style="padding: 0.6rem 0.8rem;">Ghi Chú</th>
+                <th style="padding: 0.6rem 0.8rem; text-align: right;">Thao Tác</th>
+              </tr>
+            </thead>
+            <tbody id="sb-relations-tbody">
+              <!-- Injected by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 3: Rolling Narrative Memory Panel -->
       <div id="sb-panel-memory" style="display: none;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem;">
           <p style="color: var(--text-secondary); font-size: 0.84rem; margin: 0;">
@@ -422,13 +479,31 @@
       </div>
 
       <div class="form-group" style="margin-bottom: 1rem;">
-        <label style="font-weight: 600; margin-bottom: 0.4rem;">Chọn Engine Ưu Tiên:</label>
+        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 600; color: var(--accent-emerald);">
+          <input type="checkbox" id="quick-free-mode-checkbox" checked>
+          <span>🆓 Bật Chế Độ Miễn Phí (Quality-First Free Chain)</span>
+        </label>
+      </div>
+
+      <div class="form-group" style="margin-bottom: 1rem;">
+        <label for="quick-active-provider-select" style="font-weight: 600; margin-bottom: 0.4rem;">Chọn Engine Ưu Tiên:</label>
         <select id="quick-active-provider-select" class="form-control">
-          <option value="gemini">✨ Google Gemini 2.5 Flash (Khuyên dùng số 1 - Văn học xuất sắc)</option>
-          <option value="google_free">🌐 Google Translate GTX (Miễn phí - Không cần API Key)</option>
+          <option value="free">🆓 Auto Free Mode (Key Pool → Local → Kilo/OVH/Pollinations → GTX)</option>
+          <option value="gemini">✨ Google Gemini 2.5 Flash (Miễn phí Key - Văn học xuất sắc)</option>
+          <option value="groq">⚡ Groq Llama 3.3 70B (Miễn phí Key - Siêu tốc)</option>
+          <option value="ollama">🖥️ Ollama Local Offline (Miễn phí trên máy)</option>
+          <option value="local_slm">📦 Local GGUF SLM Offline (Miễn phí trên máy)</option>
+          <option value="kilo">⚡ Kilo Free AI (200 req/h - Không cần API Key)</option>
+          <option value="ovh">☁️ OVHcloud Free AI (DeepSeek V4.1 - Không cần API Key)</option>
+          <option value="pollinations">🌟 Pollinations Free AI (Miễn phí 100% - Không cần API Key)</option>
+          <option value="google_free">🌐 Google Translate GTX (Miễn phí - Dự phòng cuối)</option>
           <option value="deepseek">🔥 DeepSeek-V3 / R1 (Cần DeepSeek API Key)</option>
-          <option value="groq">⚡ Groq Llama 3.3 70B (Siêu tốc - Miễn phí tại console.groq.com)</option>
         </select>
+      </div>
+
+      <div class="form-group" style="margin-bottom: 1rem;">
+        <label for="quick-active-model-select" style="font-weight: 600; margin-bottom: 0.4rem;">Mô Hình Mặc Định Theo Engine:</label>
+        <select id="quick-active-model-select" class="form-control"></select>
       </div>
 
       <div style="display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1.5rem;">
